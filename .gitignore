@@ -1,7 +1,9 @@
 .build/
+.swiftpm/
 DerivedData/
 *.xcuserstate
 xcuserdata/
 .DS_Store
 out/
 Config/Local.xcconfig
+.claude/settings.local.json

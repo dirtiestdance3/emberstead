@@ -130,8 +130,9 @@ struct Hud: View {
         HStack(spacing: 10) {
             Text("\(g.level.number)").pixel(20, bold: true, Theme.cream).frame(minWidth: 38, minHeight: 38).background { PixelRect().fill(Theme.button) }.accessibilityLabel("Level \(g.level.number)")
             VStack(alignment: .leading, spacing: 3) {
-                HStack { Text(g.level.title).pixel(15, bold: true); Spacer(); Text("\(g.level.into) / \(g.level.needed) XP").pixel(14, Theme.soft) }
+                Text(g.level.title).pixel(15, bold: true).lineLimit(1).minimumScaleFactor(0.8)
                 PixelBar(value: g.level.fraction, fill: Theme.gold)
+                Text("\(g.level.into) / \(g.level.needed) XP").pixel(13, Theme.soft).lineLimit(1)
             }
             HStack(spacing: 3) { IconView(.flame, size: 24); Text("\(g.streak)").pixel(18, bold: true) }.accessibilityElement(children: .ignore).accessibilityLabel("\(g.streak)-day streak")
             CoinLabel(coins: g.coins, size: 18)
