@@ -1,0 +1,6 @@
+// Every signing name comes from here. The team ID makes the identifiers unique, so
+// choosing your team in Xcode (Signing & Capabilities, both targets) is all it takes.
+APP_ID = com.emberstead.$(DEVELOPMENT_TEAM:default=local)
+
+// Optional: put "DEVELOPMENT_TEAM = ABCDE12345" in Config/Local.xcconfig, which git ignores.
+#include? "Local.xcconfig"
