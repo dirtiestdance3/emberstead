@@ -13,12 +13,17 @@ public struct HomesteadLook: Hashable, Sendable {
     public struct Plot: Hashable, Sendable { public var crop: String, stage: Int, wet: Bool; public init(crop: String, stage: Int, wet: Bool) { self.crop = crop; self.stage = stage; self.wet = wet } }
     public var plots: [Plot?] = Array(repeating: nil, count: Cottage.plotCount)
     public var decorations: Set<String> = []
+    /// The icons of goals you've reached, as statues. Oldest first.
+    public var monuments: [String] = []
+    /// Lights the newest statue at night.
+    public var spotlight = false
     public init(season: Season, light: Light) { self.season = season; self.light = light }
     public init(_ g: GameState, minute: Int) {
         season = Season(g.today); light = Light(minute: minute, season: season)
         cabin = g.cabin; wilt = g.gloom; streak = g.streak
         plots = g.cottage.plots.map { p in p.map { Plot(crop: $0.crop.id, stage: $0.stage, wet: $0.wateredToday) } }
         for a in Area.earning { growth[a] = g.growth(a) }
+        monuments = g.monuments.suffix(Homestead.monumentPlaces).map(\.trail.face.rawValue)
         decorations = Set(g.profile.decorations)
     }
     func level(_ a: Area) -> Int { growth[a] ?? 0 }
@@ -27,7 +32,7 @@ public struct HomesteadLook: Hashable, Sendable {
 /// Paints the homestead: a still base, then a few moving things on top each frame.
 public struct Homestead: Sendable {
     public static let width = 192, height = 288
-    /// The part shown as a banner on the Today page.
+    /// The part shown as a banner.
     public static let banner = (x: 0, y: 66, w: 192, h: 112)
 
     public let look: HomesteadLook
@@ -183,7 +188,16 @@ struct Painter {
 
     mutating func paint() {
         sky(); hills(); farTrees(); land()
-        tower(); cabin(); coop(); field(); pond(); gate(); yard(); trees(); decorations()
+        tower(); statues(back: true); cabin(); coop(); field(); pond(); gate(); yard(); trees(); statues(back: false); decorations()
+    }
+
+    /// Statues behind the cabin go up before it, the rest after everything else.
+    mutating func statues(back: Bool) {
+        for (i, m) in s.monuments.enumerated() {
+            let p = Homestead.monumentSpot(i); guard (p.y < 150) == back else { continue }
+            c.oval(Double(p.x), Double(p.y) + 1, 10, 2.5, ground.1); c.blit(Homestead.monument(m), p.x - 9, p.y - 25)
+            if s.spotlight, i == s.monuments.count - 1 { glows.append((p.x, p.y - 12, 34)) }
+        }
     }
 
     // MARK: Backdrop

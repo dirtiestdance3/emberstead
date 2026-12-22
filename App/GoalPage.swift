@@ -1,103 +1,32 @@
 import SwiftUI
 
-/// Every goal at a glance, and each one's trail.
-struct TrailsView: View {
+/// Everything about one goal: the step you're on, its trail, and a way to change it.
+struct GoalPage: View {
     @Environment(Game.self) private var game
-    @Environment(Stage.self) private var stage
-    var wide: Bool
-    /// The goal on screen, or nil for the overview.
-    @State private var trail = Demo.argument("-goal")
+    var goal: GoalState
+    var back: String
+    var close: () -> Void
     @State private var picked: String?
-    @State private var adding = false
     @State private var editing: Trail?
 
     var body: some View {
-        let story = game.state.story, goal = story.first { $0.id == trail }
-        ScrollViewReader { scroll in
-            Page(maxWidth: wide ? 980 : 720) {
-                if story.count > 1 || goal == nil { chooser(story, goal?.id) }
-                if let goal { page(goal, scroll) } else { overview(story) }
-            }
-        }
-        .sheet(isPresented: $adding) { AddSheet(goalsOnly: true) }
-        .sheet(item: $editing) { GoalEditor(original: $0) }
-        .onAppear(perform: follow)
-        .onChange(of: game.goalToShow) { follow() }
-    }
-    func follow() {
-        guard let g = game.goalToShow else { return }
-        trail = g.isEmpty ? nil : g; picked = nil; game.goalToShow = nil
-    }
-
-    func chooser(_ story: [GoalState], _ on: String?) -> some View {
-        ScrollViewReader { row in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    chip("All goals", .map, on == nil) { trail = nil }.id("")
-                    ForEach(story) { g in chip(g.trail.title, g.trail.face, g.id == on) { trail = g.id; picked = nil }.id(g.id) }
-                }
-            }
-            .onAppear { row.scrollTo(on ?? "", anchor: .center) }
-            .onChange(of: on) { withAnimation { row.scrollTo(on ?? "", anchor: .center) } }
-        }
-    }
-    func chip(_ name: String, _ icon: Icon, _ on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) { IconView(icon, size: 20); Text(name).pixel(16, bold: on, on ? Theme.cream : Theme.ink) }
-                .padding(.horizontal, 10).frame(minHeight: 44).background { PixelRect().fill(on ? Theme.button : Theme.inset) }
-        }
-        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    // MARK: Overview
-
-    /// Goals grouped by how far off they are, from this month to years away.
-    @ViewBuilder func overview(_ story: [GoalState]) -> some View {
-        HStack {
-            SectionTitle("Your goals", note: story.isEmpty ? "" : "\(story.filter { $0.horizon == .finished }.count) of \(story.count) finished")
-            Button { adding = true } label: { IconView(.plus, size: 22) }.buttonStyle(.pixel).accessibilityLabel("New goal")
-        }
-        if story.isEmpty { Text("Every goal becomes a trail. Start with something for this week, or something that takes years.").pixel(18).fixedSize(horizontal: false, vertical: true) }
-        if !story.isEmpty, stage.practice == nil {
-            Button { stage.startPractice() } label: {
-                HStack(spacing: 10) {
-                    IconView(.sun, size: 26)
-                    VStack(alignment: .leading, spacing: 0) { Text("See how it plays out").pixel(17, bold: true); Text("A practice run through your goals, days at a time").pixel(15, Theme.soft).multilineTextAlignment(.leading) }
-                    Spacer(minLength: 0)
-                }
-                .framed(Theme.inset, padding: 9).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).spot(.practice)
-        }
-        ForEach(GoalState.Horizon.allCases, id: \.self) { h in
-            let list = story.filter { $0.horizon == h }.sorted { ($0.end ?? Day(.max), $0.id) < ($1.end ?? Day(.max), $1.id) }
-            if !list.isEmpty {
-                HStack(alignment: .firstTextBaseline, spacing: 8) { Text(h.title).pixel(18, bold: true, Theme.accent); Text(h.note).pixel(14, Theme.soft); Rectangle().fill(Theme.edge).frame(height: 2) }
-                let columns = wide ? [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)] : [GridItem(.flexible())]
-                LazyVGrid(columns: columns, spacing: 12) { ForEach(list) { g in GoalRow(goal: g) { trail = g.id; picked = nil }.framed().spot(.goals, if: g.id == stage.walk?.goal) } }
-            }
-        }
-    }
-
-    // MARK: One goal
-
-    @ViewBuilder func page(_ g: GoalState, _ scroll: ScrollViewProxy) -> some View {
+        let g = goal
         let current = g.chapters.first { $0.id == picked } ?? g.current ?? g.chapters[g.chapters.count - 1]
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(g.trail.title).pixel(22, bold: true).accessibilityAddTraits(.isHeader)
-                if !g.trail.subtitle.isEmpty { Text(g.trail.subtitle).pixel(17, Theme.soft) }
-                if g.chapters.count > 1 { Text("\(g.doneCount) of \(g.chapters.count) steps").pixel(15, Theme.soft) }
-            }
+        HStack {
+            Button(action: close) { HStack(spacing: 6) { Text("‹").pixel(20, bold: true); Text(back) } }.buttonStyle(.pixelQuiet).keyboardShortcut(.cancelAction).accessibilityLabel("Back to \(back)")
             Spacer()
-            Button("Edit goal") { editing = g.trail }.buttonStyle(.pixelQuiet)
+            Button("Edit") { editing = g.trail }.buttonStyle(.pixelQuiet).accessibilityLabel("Edit goal")
         }
-        if wide {
-            HStack(alignment: .top, spacing: 18) { map(g, current); ChapterCard(chapter: current).id(current.id).frame(maxWidth: 380) }
-        } else {
-            VStack { ChapterCard(chapter: current).id(current.id) }.id("card")
-            map(g, current) { withAnimation { scroll.scrollTo("card", anchor: .top) } }
+        .sheet(item: $editing) { GoalEditor(original: $0) }
+        HStack(spacing: 10) {
+            IconView(g.trail.face, size: 34)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(g.trail.title).pixel(24, bold: true).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                if !g.trail.subtitle.isEmpty { Text(g.trail.subtitle).pixel(16, Theme.soft) }
+            }
         }
+        ChapterCard(chapter: current).id(current.id)
+        map(g, current)
     }
 
     /// A place on the map. Goals with a single number get way-markers at each quarter.
@@ -115,7 +44,7 @@ struct TrailsView: View {
         return g.chapters.map { c in Stop(id: c.id, title: c.chapter.title, note: c.finished ? "done" : c.status == .passed ? "missed" : c.date.map { $0.year == game.today.year ? $0.short : "\($0.short), \(String($0.year))" } ?? "", done: c.finished || c.status == .passed, boss: c.chapter.boss, chapter: c.id) }
     }
 
-    func map(_ g: GoalState, _ current: ChapterState, tapped: @escaping () -> Void = {}) -> some View {
+    func map(_ g: GoalState, _ current: ChapterState) -> some View {
         let stops = stops(g), n = stops.count, h = TrailArt.height(n)
         let reached = stops.firstIndex { !$0.done } ?? n
         let bosses = Set(stops.indices.filter { stops[$0].boss != nil })
@@ -126,7 +55,7 @@ struct TrailsView: View {
                     let k = geo.size.width / CGFloat(TrailArt.width)
                     ForEach(Array(stops.enumerated()), id: \.element.id) { i, s in
                         let p = TrailArt.stop(i, of: n, g.trail.layout ?? .winding), left = p.x > 90
-                        Button { picked = s.chapter; tapped() } label: { label(s, left: left, on: s.chapter == current.id && (n == g.chapters.count || i == min(reached, n - 1))) }
+                        Button { picked = s.chapter } label: { label(s, left: left, on: s.chapter == current.id && (n == g.chapters.count || i == min(reached, n - 1))) }
                             .buttonStyle(.plain)
                             .frame(width: 88 * k, alignment: left ? .trailing : .leading)
                             .position(x: (CGFloat(p.x) + (left ? -58 : 58)) * k, y: CGFloat(p.y) * k)
@@ -171,6 +100,7 @@ struct ChapterCard: View {
     @Environment(\.accessibilityReduceMotion) private var still
     var chapter: ChapterState
     @State private var moving = false
+    @State private var more = false
     @State private var date = Date()
 
     var body: some View {
@@ -211,18 +141,22 @@ struct ChapterCard: View {
                 }
                 if !c.advice.isEmpty { Text(c.advice).pixel(16).fixedSize(horizontal: false, vertical: true) }
             }
-            if !c.finished { AmountLog(step: c) }
-            HStack(spacing: 12) {
-                Label { Text("+\(c.chapter.xp) XP").pixel(17, bold: true) } icon: { IconView(.star, size: 22) }
-                CoinLabel(coins: c.chapter.coins)
-            }
+            if !c.finished { AmountLog(step: c, typed: more) }
             if c.overdue { Text("This date has passed. Mark it done, or move the date.").pixel(16, Theme.accent) }
             HStack {
                 if c.chapter.goal == .tap {
                     if c.status == .done { Button("Not done yet") { game.finish(c, false) }.buttonStyle(.pixelQuiet) }
                     else { Button(c.chapter.boss == nil ? "Mark done" : "I did it!") { game.finish(c, true) }.buttonStyle(PixelButton(fill: Color(hex: 0x4B8A3C))) }
                 }
-                if c.status != .done && c.status != .passed && !fixedDate { Button("Move date") { date = (c.date ?? game.today).date(minute: 720); moving = true }.buttonStyle(.pixelQuiet) }
+                if !c.finished { Spacer(minLength: 0); Button(more ? "Less" : "More") { withAnimation(.snappy) { more.toggle() } }.buttonStyle(.pixelQuiet) }
+            }
+            if more {
+                HStack(spacing: 12) {
+                    Label { Text("+\(c.chapter.xp) XP").pixel(17, bold: true) } icon: { IconView(.star, size: 22) }
+                    CoinLabel(coins: c.chapter.coins)
+                    Spacer(minLength: 0)
+                    if c.status != .done && c.status != .passed && !fixedDate { Button("Move date") { date = (c.date ?? game.today).date(minute: 720); moving = true }.buttonStyle(.pixelQuiet) }
+                }
             }
             if moving {
                 DatePicker(selection: $date, displayedComponents: .date) { Text("New date").pixel(17) }

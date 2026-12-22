@@ -100,3 +100,19 @@ try save(decline, "decline", 2)
 var book = PixelCanvas(22 * 10, 44, fill: 0xFFF5DF)
 for (i, f) in Cottage.finds.enumerated() { book.blit(FindArt.draw(f.id), i % 10 * 22 + 1, i / 10 * 22 + 1) }
 try save(book, "book", 6)
+
+// Reaching a goal, moment by moment: phone shape above, a wide window below.
+var end = PixelCanvas(9 * 136, 292 + 150)
+var trophy = HomesteadLook(season: .summer, light: .day); trophy.cabin = 2; trophy.streak = 20; trophy.monuments = ["jar", "run", "study", "heart", "trophy"]
+for a in Area.earning { trophy.growth[a] = 4 }
+var won = Sample.trails[0]; won.icon = "trophy"; won.theme = .blossom
+let finale = Finale(won, look: trophy, season: .spring)
+for (i, t) in [0.3, 1.6, 3.1, 4.0, 4.8, 5.5, 5.9, 6.8, 8.6].enumerated() {
+    end.blit(finale.frame(t, width: 132, height: 288, player: .defaultPlayer, coach: .defaultCoach), i * 136, 0)
+    if i % 2 == 0 { end.blit(finale.frame(t, width: 192, height: 146, player: .defaultPlayer, coach: .defaultCoach), i / 2 * 200, 294) }
+}
+try save(end, "finale", 1)
+var yard = PixelCanvas(4 * 196, 288)
+for i in 0..<4 { var l = trophy; l.season = Season.allCases[i]; l.cabin = i; l.light = [.day, .dusk, .day, .night][i]; yard.blit(Homestead(l).frame(5, player: .defaultPlayer, coach: .defaultCoach), i * 196, 0) }
+try save(yard, "statues", 2)
+for (i, s) in Chiptune.Sound.all.enumerated() { try Chiptune.wav(s).write(to: out.appendingPathComponent("sound\(i).wav")) }

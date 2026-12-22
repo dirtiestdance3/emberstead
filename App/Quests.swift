@@ -7,41 +7,53 @@ struct QuestRow: View {
     var day: Day
     var open: () -> Void
 
-    var body: some View {
+    @State private var box = Box()
+    @State private var slide = Slide()
+    /// Where the box is on screen. Not observed, so scrolling doesn't redraw anything.
+    final class Box { var frame = CGRect.zero }
+
+    /// Quick choices for a quest that hasn't been started.
+    var actions: [SwipeAction] {
         let b = quest.block
-        HStack(spacing: 10) {
-            Button(action: open) {
-                HStack(spacing: 10) {
-                    IconView(b.face, size: 30)
-                        .padding(6).background { PixelRect().fill(Theme.color(b.area).opacity(0.28)) }
+        guard !quest.started, day >= game.today else { return [] }
+        var out: [SwipeAction] = []
+        if b.hasMinimum, day == game.today { out.append(.init(title: "Short", icon: .clock, color: Color(hex: 0x4B8A3C)) { game.set(quest, on: day, to: 0.5, minimum: true, from: CGPoint(x: box.frame.midX, y: box.frame.midY)) }) }
+        if game.canPostpone(b, from: day) { out.append(.init(title: "Tomorrow", icon: .sun, color: Color(hex: 0x4D86B8)) { game.postpone(b, from: day) }) }
+        out.append(.init(title: "Skip", icon: .rest, color: Color(hex: 0x7A5C9E)) { game.skip(b, on: day) })
+        return out
+    }
+    var body: some View { SwipeRow(actions: actions, slide: slide) { row } }
+    var row: some View {
+        let b = quest.block
+        let live = day == game.today && !quest.done && (b.start ?? .max) <= game.minute && game.minute < (b.end ?? (b.start ?? 0) + 30)
+        return HStack(spacing: 12) {
+            CheckBox(state: quest) { if slide.isTap { game.tap(quest, on: day, from: CGPoint(x: box.frame.midX, y: box.frame.midY)) } }.disabled(day > game.today)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.frame = $0 }
+            Button { if slide.isTap { open() } } label: {
+                HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(b.title).pixel(18, bold: true, quest.done ? Theme.soft : Theme.ink).strikethrough(quest.done, color: Theme.soft)
+                        Text(b.title).pixel(19, bold: true, quest.done ? Theme.soft : Theme.ink).strikethrough(quest.done, color: Theme.soft)
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        Text(meta).pixel(15, Theme.soft).multilineTextAlignment(.leading)
-                        if !quest.done, let g = game.goals(for: b, on: day).first {
-                            HStack(spacing: 4) { IconView(.flag, size: 14); Text(g.trail.title).pixel(14, Theme.accent).lineLimit(1) }
-                                .accessibilityElement(children: .ignore).accessibilityLabel("Toward \(g.trail.title)")
-                        }
-                        if b.target > 1 {
-                            HStack(spacing: 4) { ForEach(0..<b.target, id: \.self) { i in PixelRect(step: 2).fill(i < quest.count ? Theme.leaf : Theme.inset).frame(width: 26, height: 9) } }
-                                .padding(.top, 2)
-                        }
+                        if !meta.isEmpty { Text(meta).pixel(15, live ? Theme.accent : Theme.soft).multilineTextAlignment(.leading) }
                     }
                     Spacer(minLength: 0)
+                    if let g = game.goals(for: b, on: day).first { IconView(g.trail.face, size: 20).opacity(quest.done ? 0.4 : 0.9).accessibilityElement().accessibilityLabel("Toward \(g.trail.title)") }
                 }
-                .contentShape(Rectangle())
+                .frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityHint("Shows details")
-            CheckBox(state: quest) { game.tap(quest, on: day) }.disabled(day > game.today)
         }
-        .framed(quest.done ? Theme.inset : Theme.card, padding: 10)
+        .framed(quest.done ? Theme.inset : Theme.card, padding: 8)
     }
+    /// Only what helps you do it: when, and how far in you are.
     var meta: String {
         let b = quest.block
-        var parts = [b.timeText, "+\(quest.xp) XP"]
-        if quest.started && !quest.done { parts.append(b.target > 1 ? "\(quest.count) of \(b.target)" : "minimum done") }
+        var parts = b.start == nil ? [] : [b.timeText]
+        let ticked = b.steps.isEmpty || quest.done ? 0 : game.journal.ticks(day, b.id).count
+        if ticked > 0 { parts.append("\(ticked) of \(b.steps.count) ticked") }
+        if !quest.done, b.target > 1 { parts.append("\(quest.count) of \(b.target)") } else if quest.started && !quest.done { parts.append("short version done") }
         return parts.joined(separator: " · ")
     }
 }
@@ -52,14 +64,7 @@ struct CheckBox: View {
     @Environment(\.isEnabled) private var enabled
     var body: some View {
         Button(action: action) {
-            ZStack {
-                PixelRect().fill(Theme.frame)
-                PixelRect(inset: 3).fill(state.done ? Color(hex: 0xDCEBB8) : Theme.paper)
-                if state.done { IconView(.check, size: 28) }
-                else if state.started { Rectangle().fill(Theme.leaf).frame(width: 16, height: 6) }
-                else if !enabled { IconView(.lock, size: 20).opacity(0.6) }
-            }
-            .frame(width: 44, height: 44).contentShape(Rectangle())
+            Stamp(done: state.done, partly: state.started, locked: !enabled)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(state.block.title)
@@ -74,7 +79,6 @@ struct QuestDetail: View {
     @Environment(\.dismiss) private var dismiss
     var block: Block
     var day: Day
-    @State private var ticked: Set<Int> = []
     @State private var editing = false
     @State private var confirmDelete = false
 
@@ -97,8 +101,8 @@ struct QuestDetail: View {
             if !block.steps.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(block.steps.enumerated()), id: \.offset) { i, step in
-                        let on = ticked.contains(i)
-                        Button { if on { ticked.remove(i) } else { ticked.insert(i) } } label: {
+                        let on = game.journal.ticks(day, block.id).contains(i)
+                        Button { game.tick(i, of: quest, on: day) } label: {
                             HStack(alignment: .top, spacing: 10) {
                                 ZStack { PixelRect(step: 2).fill(Theme.frame); PixelRect(step: 2, inset: 2).fill(on ? Theme.leaf : Theme.paper) }.frame(width: 20, height: 20)
                                 Text(step).pixel(17, on ? Theme.soft : Theme.ink).strikethrough(on).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)

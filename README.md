@@ -20,14 +20,14 @@ With a free Apple account the iPhone app stops opening after 7 days. Press Run a
 ## Keep both devices in sync
 
 1. In the Files app or Finder, make a folder in iCloud Drive, for example *Emberstead*.
-2. On the device you set up first: Coach, Settings, *Choose folder*, and pick it.
+2. On the device you set up first: Settings (on *Cottage*, tap your coach's picture), *Choose folder*, and pick it.
 3. On the other device: on the welcome screen choose *I already play on another device* and pick the same folder.
 
 Each device writes only its own file there and reads the others, so nothing gets overwritten. Changes arrive when iCloud delivers them, usually within a minute, and the app checks whenever you open it and once a minute while it is open.
 
 ## Goals
 
-Tap *New goal* and say it in your own words: "Save $2,000 by June 30", "Journal every day for 30 days". Emberstead fills in the rest as a SMART goal (specific, measurable, achievable, relevant, time-bound), and any part can be changed with a tap. The **+** on Today works the same way for quests: "Gym mon wed fri at 5:30pm". A goal can be:
+Tap **+ Goal** and say it in your own words: "Save $2,000 by June 30", "Journal every day for 30 days". Emberstead fills in the rest as a SMART goal (specific, measurable, achievable, relevant, time-bound), and any part can be changed with a tap. The *Add a task* line on the first page works the same way for tasks: "Gym mon wed fri at 5:30pm". A goal can be:
 
 - **One thing to finish**, like sending an application
 - **A number to reach**, like savings, weight or books, that you log as it changes
@@ -37,19 +37,33 @@ Tap *New goal* and say it in your own words: "Save $2,000 by June 30", "Journal 
 
 Pick an icon, one of nine lands for its trail and one of four paths. Everything is sized easy, medium or hard, and XP and coins follow from that.
 
-Steps that are due appear on the day itself. The week shows what you're doing for each goal, the month shows milestones and everything under way, and the year shows every goal from start to finish. [Nine example goals](Docs/Example%20Goals.json).
+Steps that are due appear with the day's tasks. *Medium term* and *Long term* hold the goals themselves, and *The year at a glance* shows every goal from start to finish. [Nine example goals](Docs/Example%20Goals.json).
+
+## Finding your way
+
+- **Tasks** opens first. *Today* lists what's left, with a line to add more. *Medium term* and *Long term* hold your goals. Tap any of them for its trail, its numbers and its settings.
+- **Calendar** shows a week and the day you pick. Tap the month's name for the whole month.
+- **Cottage** is the game: energy, chores, the shop and the book. Tap your coach's picture for clothes, progress and settings.
+
+## Getting things done
+
+Ticking a quest stamps the box, sends its coins to your numbers and shows how far your goals moved, with an Undo. Each quest in a day sounds a little higher than the last. Swipe a quest left, or hold it (right-click on a Mac), for a short version, tomorrow or skip. Number goals have one-tap amounts such as **+$25**.
+
+Reaching a goal plays its finale: the last stretch of the trail, a flag, fireworks and the story of how you got there. It leaves a statue by the cottage. Tap it to see that day again.
+
+A new homestead starts with five gentle habits, an empty board or a routine file.
 
 ## The cottage
 
-Every finished quest gives one energy to spend on the Homestead page. Tap your patch to plant and water, the pond to fish, the coop to feed the hens, the yard to stoke the fire, or your coach for this week's wish. The book keeps everything you've grown and caught. It pays a few coins, never as much as quests do.
+Every finished quest gives one energy to spend on the Cottage page. Tap your patch to plant and water, the pond to fish, the coop to feed the hens, the yard to stoke the fire, or your coach for this week's wish. The book keeps everything you've grown and caught. It pays a few coins, never as much as quests do.
 
 The cottage also has health. A kept day adds 20 to 40, a missed one takes 10 to 35, and goal steps that run late hold it back. As it drops, the color drains out of the app, crops wilt, crows and rain move in, the fire goes out and the music slows. A few good days bring it all back. Levels and coins are never lost, and rest days don't count against you. The rules are in `Core/Cottage.swift`.
 
-After your first goal, your coach walks you round the app. *Show me around again* is under Coach, Settings.
+After your first goal, your coach walks you round the app. *Show me around again* is under Settings (on *Cottage*, tap your coach's picture).
 
 ## Practice run
 
-*See how it plays out* on Trails starts a practice run on a copy of your homestead. Play days forward one at a time, a week at a time or all the way, and change goals as you go. Your real homestead isn't touched.
+*See how it all plays out* under Long term starts a practice run on a copy of your homestead. Play days forward one at a time, a week at a time or all the way, and change goals as you go. Your real homestead isn't touched.
 
 ## Music
 
@@ -63,7 +77,7 @@ Your whole routine lives in one readable file, `Emberstead Routine.json`, in the
 - If a change can't be read, `Emberstead Routine Problems.txt` appears with line numbers, and the last good routine stays active.
 - `Earlier Routines` keeps the last 30 versions.
 - New here? Give [AGENT.md](AGENT.md) to an AI assistant. It interviews you and writes the file for you.
-- To switch routines, use *Load a routine* under Coach, Settings, or replace the contents of the file. [A different example to try](Docs/Example%20Routine.json).
+- To switch routines, use *Load a routine* under Settings (on *Cottage*, tap your coach's picture), or replace the contents of the file. [A different example to try](Docs/Example%20Routine.json).
 
 For tools that understand JSON Schema, there is [Docs/routine.schema.json](Docs/routine.schema.json).
 
@@ -86,6 +100,6 @@ For tools that understand JSON Schema, there is [Docs/routine.schema.json](Docs/
 | `Tests` | Tests for `Core`: `swift test` |
 | `Tools` | `swift run ArtPreview out` writes the art as PNG files; `screenshots.sh` photographs every page of a build |
 
-The starting plan lives in `Core/Plan.swift`, and the journal lays every later change over it. `Core/Routine.swift` turns that into the routine file and back, and `Core/RoutineSync.swift` decides which side changed.
+The app has no plan of its own. Everything comes from the journal, and `Core/Sample.swift` holds a made-up routine for demos and tests. `Core/Routine.swift` turns that into the routine file and back, and `Core/RoutineSync.swift` decides which side changed.
 
-To open the app on sample progress without touching your save, add launch arguments: `-demo 24 -demoTime 1105 -tab calendar -view Month`. Add `-intro 1` to see the opening, `-practice 1` for a practice run, `-routine <file>` to play a different routine, `-demoMissed 3` to see a neglected cottage, or `-tour 5` for a stop on the tour. `-demo new` is a first launch that saves nothing.
+To open the app on sample progress without touching your save, add launch arguments: `-demo 24 -demoTime 1105 -tab calendar -view month`. Add `-intro 1` to see the opening, `-practice 1` for a practice run, `-routine <file>` to play a different routine, `-demoMissed 3` to see a neglected cottage, or `-tour 5` for a stop on the tour. `-demo new` is a first launch that saves nothing.

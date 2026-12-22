@@ -94,7 +94,7 @@ struct Wordmark: View {
 /// First steps, told over the homestead itself: who you are, who walks with you, and what
 /// you want to do. The opening settles into this without a cut.
 struct WelcomeView: View {
-    enum Step: Int, CaseIterable { case title, you, coach, goals, ready }
+    enum Step: Int, CaseIterable { case title, you, coach, board, goals, ready }
     @Environment(Game.self) private var game
     @Environment(Stage.self) private var stage
     @Environment(\.accessibilityReduceMotion) private var still
@@ -108,6 +108,9 @@ struct WelcomeView: View {
     @State private var scene: OpeningScene?
     @State private var joining = false
     @State private var drafting = false
+    @State private var start = Game.Beginning.starter(.gentle)
+    @State private var picking = false
+    @State private var problem: String?
 
     var body: some View {
         GeometryReader { geo in
@@ -120,7 +123,11 @@ struct WelcomeView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .onAppear { if scene == nil { scene = OpeningScene(HomesteadLook(game.state, minute: game.minute)) } }
+        .onAppear {
+            if scene == nil { scene = OpeningScene(HomesteadLook(game.state, minute: game.minute)) }
+            // `-startFile <path>` picks a routine file ahead of time, for testing.
+            if game.isDemo, let path = Demo.argument("-startFile") { open(URL(fileURLWithPath: path)) }
+        }
     }
 
     /// Leaves the homestead in view, unless the keyboard needs the room.
@@ -159,6 +166,16 @@ struct WelcomeView: View {
                 Text("Meet your coach").pixel(26, bold: true)
                 scrolling { input("Coach's name", $coachName); LookOptions(look: coach) { $0(&coach) } }
                 next("Nice to meet you")
+            case .board:
+                Text("How should your days start?").pixel(26, bold: true)
+                scrolling {
+                    choice(.sprout, "A gentle start", "Five small daily habits. Change or remove any of them.", start == .starter(.gentle)) { start = .starter(.gentle); problem = nil }
+                    choice(.plus, "An empty board", "Add your own as you go.", start == .starter(.empty)) { start = .starter(.empty); problem = nil }
+                    choice(.scroll, "I have a routine file", fileName ?? "An assistant can write one for you.", fileName != nil) { picking = true }
+                        .fileImporter(isPresented: $picking, allowedContentTypes: [.json, .plainText]) { r in if case .success(let u) = r { open(u) } }
+                    if let problem { Text(problem).pixel(16, Theme.accent).fixedSize(horizontal: false, vertical: true) }
+                }
+                next("Continue")
             case .goals:
                 Text(goals.isEmpty ? "What do you want to do?" : "Anything else?").pixel(26, bold: true)
                 scrolling {
@@ -181,7 +198,6 @@ struct WelcomeView: View {
                     rule(.scroll, "Finish quests", "Each one earns XP and coins, sized easy, medium or hard.")
                     rule(.flame, "Keep the fire lit", "A little of what the day asks for is enough. Rest tokens cover sick days and travel.")
                     rule(.map, "Follow your trails", "Every goal is a trail. Finishing quests walks you along it.")
-                    if let starts = game.engine.routine.starts, game.today < starts { Text("You're in the prologue: a light board until \(starts.long).").pixel(16, Theme.soft).fixedSize(horizontal: false, vertical: true) }
                     Toggle(isOn: $reminders) { Text("Send me a few reminders a day").pixel(18) }
                 }
                 Button("Let's go", action: begin).buttonStyle(PixelButton(full: true)).keyboardShortcut(.defaultAction)
@@ -201,7 +217,7 @@ struct WelcomeView: View {
     func back() { go(-1) }
     func begin() {
         let c = coachName.trimmingCharacters(in: .whitespaces)
-        game.begin { p in
+        game.begin(start) { p in
             p.playerName = name.trimmingCharacters(in: .whitespaces); p.coachName = c.isEmpty ? "Bramble" : c
             p.coach = coach; p.player = player; p.reminders = reminders
         }
@@ -212,6 +228,27 @@ struct WelcomeView: View {
             Text(title).pixel(16, Theme.soft)
             TextField(title, text: text).textFieldStyle(.plain).font(Theme.font(20, bold: true)).foregroundStyle(Theme.ink).padding(12).background { PixelRect().fill(Theme.paper) }
         }
+    }
+    var fileName: String? { if case .file(let n, _) = start { n } else { nil } }
+    /// Reads a routine file and says right away if anything in it is wrong.
+    func open(_ url: URL) {
+        let ok = url.startAccessingSecurityScopedResource(); defer { if ok { url.stopAccessingSecurityScopedResource() } }
+        guard let d = try? Data(contentsOf: url), let text = String(data: d, encoding: .utf8) else { problem = "That file couldn't be opened."; return }
+        do { let r = try RoutineSync.load(text, journal: game.journal, today: game.today); start = .file(name: r.name, text: text); problem = nil; for case .profile(let p) in r.entries { reminders = p.reminders } }
+        catch let p as Routine.Problems { problem = "That file can't be used yet. \(p.list[0])" }
+        catch { problem = "That file can't be used." }
+    }
+    func choice(_ icon: Icon, _ title: String, _ text: String, _ on: Bool, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            HStack(spacing: 12) {
+                IconView(icon, size: 30)
+                VStack(alignment: .leading, spacing: 2) { Text(title).pixel(18, bold: true); Text(text).pixel(15, Theme.soft).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
+                Spacer(minLength: 0)
+                if on { IconView(.check, size: 24) }
+            }
+            .framed(on ? Theme.card : Theme.inset, border: on ? Theme.button : Theme.frame, padding: 10).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
     func rule(_ icon: Icon, _ title: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {

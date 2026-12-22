@@ -73,6 +73,14 @@ struct CottageScene: View {
                         .position(x: (CGFloat(a.x) + CGFloat(a.w) / 2) * k, y: (CGFloat(a.y) + CGFloat(a.h) / 2) * k)
                         .accessibilityLabel(p.title).accessibilityValue(wants ? "Something to do" : "")
                     }
+                    // Statues of goals you've reached. Tap one to see that day again.
+                    ForEach(Array(game.state.monuments.suffix(Homestead.monumentPlaces).enumerated()), id: \.element.id) { i, g in
+                        let a = Homestead.monumentArea(i)
+                        Button { game.finaleAgain = g.id } label: { Rectangle().fill(Color.white.opacity(0.001)) }
+                            .buttonStyle(.plain).frame(width: CGFloat(a.w) * k, height: CGFloat(a.h) * k)
+                            .position(x: (CGFloat(a.x) + CGFloat(a.w) / 2) * k, y: (CGFloat(a.y) + CGFloat(a.h) / 2) * k)
+                            .accessibilityLabel("Statue: \(g.trail.title)")
+                    }
                 }
             }
             // The panel sits over the sky, so what you're tending stays in view.
@@ -288,6 +296,24 @@ struct BookView: View {
     var body: some View {
         let book = game.state.cottage.book, all = Cottage.finds
         VStack(alignment: .leading, spacing: 14) {
+            if !game.state.monuments.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Goals reached").pixel(17, bold: true, Theme.accent)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) {
+                        ForEach(game.state.monuments.reversed()) { g in
+                            Button { game.finaleAgain = g.id } label: {
+                                VStack(spacing: 4) {
+                                    PixelImage(Homestead.monument(g.trail.face.rawValue)).frame(width: 57, height: 81)
+                                    Text(g.trail.title).pixel(15, bold: true).multilineTextAlignment(.center).lineLimit(2)
+                                    Text(game.engine.tale(of: g).reached.short).pixel(13, Theme.soft)
+                                }
+                                .padding(8).frame(maxWidth: .infinity, minHeight: 140).background { PixelRect().fill(Theme.card) }.contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).accessibilityLabel("\(g.trail.title), reached").accessibilityHint("Shows that day again")
+                        }
+                    }
+                }
+            }
             SectionTitle("The cottage book", note: "\(all.filter { book[$0.id] != nil }.count) of \(all.count) found")
             section("Grown", all.filter(\.isCrop), book); section("Caught", all.filter(\.isFish), book); section("Gathered", all.filter { !$0.isCrop && !$0.isFish }, book)
         }

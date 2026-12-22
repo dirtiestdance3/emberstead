@@ -191,7 +191,7 @@ struct CoinLabel: View {
     var coins: Int
     var size: CGFloat = 17
     var body: some View {
-        HStack(spacing: 4) { IconView(.coin, size: size + 3); Text("\(coins)").pixel(size, bold: true).monospacedDigit() }
+        HStack(spacing: 4) { IconView(.coin, size: size + 3); Text("\(coins)").pixel(size, bold: true).monospacedDigit().contentTransition(.numericText()).animation(.snappy.delay(0.5), value: coins) }
             .accessibilityElement(children: .ignore).accessibilityLabel("\(coins) coins")
     }
 }
@@ -245,6 +245,7 @@ struct Page<Content: View>: View {
                     .frame(maxWidth: .infinity)
             }
             .background(Theme.paper)
+            .scrollDismissesKeyboard(.interactively)
             // During the tour, bring what the coach is talking about into view.
             .task(id: stage?.walk?.at) {
                 guard let s = stage?.walk?.stop.spot else { return }

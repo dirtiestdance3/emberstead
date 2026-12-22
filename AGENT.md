@@ -29,7 +29,7 @@ Then show a short plain-language summary, not JSON, and ask what to change. Writ
 
 ## The file
 
-Always include `items`, `goals` and `rewards`, even as `[]`. **A section you leave out keeps the app's built-in sample plan.** Use only the fields below; unknown ones are rejected. Dates are `"YYYY-MM-DD"`, times are 24-hour `"HH:MM"`.
+Always include `items`, `goals` and `rewards`, even as `[]`. **A section you leave out keeps whatever the app already has.** Use only the fields below; unknown ones are rejected. Dates are `"YYYY-MM-DD"`, times are 24-hour `"HH:MM"`.
 
 ```json
 {
@@ -112,8 +112,9 @@ Big goals, like a degree or a career change, work best as three to six dated ste
 Give them a file called `Emberstead Routine.json`, or one code block to save under that name, with these steps:
 
 1. Save the file to the device, or to iCloud Drive to reach it from both iPhone and Mac.
-2. Open Emberstead and set up your character and coach. When it asks for goals, tap **Skip for now**.
-3. Go to **Coach > Settings > Load a routine** and pick the file.
-4. Check the summary and tap **Load it**.
+2. Open Emberstead and set up your character and coach.
+3. When it asks how your days should start, tap **I have a routine file** and pick the file. Then skip the goals page, since yours are in the file.
+
+If they've already set up the app, they can use **Cottage > your coach's picture > Settings > Load a routine** instead, then check the summary and tap **Load it**.
 
 If the app reports a problem, ask them to paste the message, fix that line, and send the whole file again. Everything can be changed later in the app.

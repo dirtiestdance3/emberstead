@@ -8,6 +8,7 @@ struct Composer: View {
 
     @Environment(Game.self) private var game
     var goalsOnly = false
+    var start = ""
     /// Told when a goal or quest is being put together, and when it no longer is.
     var busy: ((Bool) -> Void)?
     var done: (Made) -> Void
@@ -34,6 +35,7 @@ struct Composer: View {
             else if let q = quest { board(q) }
             else { starters }
         }
+        .onAppear { if !start.isEmpty, text.isEmpty { text = start; read() } }
         .onChange(of: goal == nil && quest == nil) { _, idle in busy?(!idle) }
     }
 
@@ -382,6 +384,8 @@ struct AddSheet: View {
     @Environment(Game.self) private var game
     @Environment(\.dismiss) private var dismiss
     var goalsOnly = false
+    /// What was already typed, to carry on from.
+    var text = ""
     var body: some View {
         Page {
             HStack {
@@ -389,7 +393,7 @@ struct AddSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.buttonStyle(.pixelQuiet).keyboardShortcut(.cancelAction)
             }
-            Composer(goalsOnly: goalsOnly) { made in
+            Composer(goalsOnly: goalsOnly, start: text) { made in
                 switch made {
                 case .goal(let g): game.goalToShow = game.add(g)
                 case .quest(let q): game.add(quest: q)

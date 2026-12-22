@@ -84,8 +84,9 @@ public struct Chiptune: Sendable {
     }
 
     /// The loop as a 16-bit mono WAV file.
-    public static func wav(_ track: Track) -> Data {
-        let s = render(track), bytes = s.count * 2
+    public static func wav(_ track: Track) -> Data { file(render(track)) }
+    static func file(_ s: [Float]) -> Data {
+        let bytes = s.count * 2
         var d = Data(capacity: bytes + 44)
         func u32(_ v: Int) { for k in 0..<4 { d.append(UInt8(v >> (8 * k) & 255)) } }
         func u16(_ v: Int) { d.append(UInt8(v & 255)); d.append(UInt8(v >> 8 & 255)) }
@@ -98,6 +99,66 @@ public struct Chiptune: Sendable {
     }
     /// Changes when the music does, so an old cached copy isn't played.
     public static let edition = 1
+
+    // MARK: Sounds
+
+    /// Short sounds for the things you do. They share the scale of the music, so they always fit.
+    public enum Sound: Hashable, Sendable {
+        /// A quest ticked. Each one in a day sits a little higher than the last, 0 to 8.
+        case tick(Int)
+        /// The last quest of the day, which finishes the climb.
+        case dayDone
+        case undo, coin, log, level, step, boss, goal, burst
+        public static let all: [Sound] = (0...8).map { .tick($0) } + [.dayDone, .undo, .coin, .log, .level, .step, .boss, .goal, .burst]
+        /// The note for quest `done` of `total`, so any size of day climbs the whole way.
+        public static func climb(_ done: Int, of total: Int) -> Sound {
+            done >= total && total > 0 ? .dayDone : .tick(min(8, max(0, total <= 1 ? 0 : (done - 1) * 8 / max(1, total - 1))))
+        }
+    }
+    static let ladder = ["G4", "A4", "B4", "D5", "E5", "G5", "A5", "B5", "D6"]
+
+    public static func samples(_ sound: Sound) -> [Float] {
+        let bell = Voice(kind: .pulse(duty: 0.25), volume: 0.3, attack: 0.002, release: 0.16, hold: 0.7, decay: 7), soft = Voice(kind: .pulse(duty: 0.5), volume: 0.16, attack: 0.004, release: 0.2, hold: 0.85, decay: 4), bass = Voice(kind: .triangle, volume: 0.34, attack: 0.004, release: 0.12, hold: 0.85)
+        let brass = Voice(kind: .pulse(duty: 0.25), volume: 0.24, attack: 0.008, release: 0.12, hold: 0.88, vibrato: 0.004, decay: 0.6)
+        var m: Mixer
+        func p(_ n: String) -> Int { pitch(n[...])! }
+        func chord(_ notes: [String], _ at: Double, _ len: Double, _ v: Voice) { for n in notes { m.note(p(n), at: at, length: len, v) } }
+        switch sound {
+        case .tick(let i):
+            m = Mixer(bpm: 150, bars: 1); let n = p(ladder[min(8, max(0, i))])
+            m.hit("k", at: 0); m.note(n, at: 0.05, length: 0.4, bell); m.note(n + 12, at: 0.42, length: 1.1, Voice(kind: .pulse(duty: 0.125), volume: 0.2, attack: 0.002, release: 0.25, hold: 0.8, decay: 6))
+        case .dayDone:
+            m = Mixer(bpm: 150, bars: 2)
+            m.hit("k", at: 0); for (k, n) in ["D5", "G5", "B5", "D6"].enumerated() { m.note(p(n), at: Double(k) * 0.5, length: 0.6, bell) }
+            chord(["G5", "B5", "D6"], 2, 3, soft); m.note(p("G6"), at: 2, length: 3, bell); m.note(p("G3"), at: 2, length: 3, bass); m.hit("s", at: 2)
+        case .undo: m = Mixer(bpm: 150, bars: 1); m.note(p("E5"), at: 0, length: 0.4, soft); m.note(p("A4"), at: 0.4, length: 0.8, soft)
+        case .coin: m = Mixer(bpm: 150, bars: 1); m.note(p("B5"), at: 0, length: 0.3, bell); m.note(p("E6"), at: 0.3, length: 1.2, bell)
+        case .log: m = Mixer(bpm: 150, bars: 1); for (k, n) in ["G4", "B4", "D5", "G5"].enumerated() { m.note(p(n), at: Double(k) * 0.28, length: 0.5, bell) }
+        case .level:
+            m = Mixer(bpm: 150, bars: 2); for (k, n) in ["G4", "B4", "D5", "G5", "B5", "D6"].enumerated() { m.note(p(n), at: Double(k) * 0.4, length: 0.5, bell) }
+            chord(["B4", "D5", "G5"], 2.6, 3, brass); m.note(p("G3"), at: 2.6, length: 3, bass)
+        case .step:
+            m = Mixer(bpm: 140, bars: 2); m.line("G5 0.5 G5 0.5 B5 1 D6 3", brass); m.line("D5 0.5 D5 0.5 G5 1 B5 3", soft); m.line("G3 2 G3 3", bass); m.hit("s", at: 0); m.hit("k", at: 2); m.hit("s", at: 2)
+        case .boss:
+            m = Mixer(bpm: 140, bars: 3)
+            for k in 0..<6 { m.hit(k % 2 == 0 ? "k" : "s", at: Double(k) * 0.33) }
+            m.line("E4 1 G4 1 A4 1 B4 1 D5 1 E5 1 G5 5", from: 0, brass); m.line("B3 1 E4 1 E4 1 G4 1 A4 1 B4 1 D5 5", soft); m.line("E3 2 A3 2 D3 2 G3 5", bass); m.hit("k", at: 6); m.hit("s", at: 6)
+        case .goal:
+            // The whole band: a call, an answer and a long bright chord.
+            m = Mixer(bpm: 132, bars: 6)
+            m.line("D5 1 D5 0.5 D5 0.5 G5 3 F#5 1 G5 1 A5 1 B5 3 A5 1 B5 1 C6 1 D6 3 B5 1 C6 1 D6 1 E6 2 D6 1 C6 1 B5 1 D6 1 G6 8", brass)
+            m.line("B4 1 B4 0.5 B4 0.5 D5 3 D5 1 D5 1 F#5 1 G5 3 F#5 1 G5 1 A5 1 B5 3 G5 1 A5 1 B5 1 C6 2 B5 1 A5 1 G5 1 A5 1 B5 8", soft)
+            m.line("G3 2 G3 2 B3 1 D3 2 D3 1 E3 2 E3 1 E3 1 A3 2 G3 2 G3 1 G3 2 G3 1 C3 2 D3 2 D3 2 G3 4 G3 4", bass)
+            for k in 0..<26 { m.hit(k % 4 == 2 ? "s" : "k", at: Double(k)); if k % 2 == 1 { m.hit("h", at: Double(k)) } }; for k in 0..<8 { m.hit("s", at: 24 + Double(k) * 0.25) }
+        case .burst: m = Mixer(bpm: 150, bars: 1); m.hit("k", at: 0); m.hit("s", at: 0.2); m.hit("s", at: 0.45)
+        }
+        if sound == .goal || sound == .boss { m.echo(delay: 1.5, amount: 0.12) }
+        m.soften(cutoff: 7000)
+        // Never clipped, and gentler for the ones you hear all day.
+        let top = m.buf.reduce(0) { max($0, abs($1)) }, level: Double = switch sound { case .goal, .boss, .dayDone: 0.8; case .undo, .burst: 0.35; default: 0.6 }
+        return m.buf.map { Float($0 / max(0.001, top) * level) }
+    }
+    public static func wav(_ sound: Sound) -> Data { file(samples(sound)) }
 
     // MARK: Notes
 

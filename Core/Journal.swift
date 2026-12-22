@@ -38,6 +38,10 @@ public struct Entry: Codable, Hashable, Identifiable, Sendable {
         case plant(plot: Int, crop: String, day: Day, key: String)
         /// Something done around the cottage, and what came of it.
         case tend(day: Day, act: String, find: String?, coins: Int)
+        /// Which lines of a quest's checklist are ticked that day.
+        case ticks(day: Day, quest: String, steps: [Int])
+        /// The day a goal was first reached.
+        case reached(goal: String, day: Day)
     }
     public var id: String
     /// Milliseconds since 1970.
@@ -67,6 +71,8 @@ public struct Entry: Codable, Hashable, Identifiable, Sendable {
         case .log(let step, let d, _): "l|\(step)|\(d.n)"
         case .award(let id, _, _, _): "a|\(id)"
         case .plant(let plot, _, _, _): "g|\(plot)"
+        case .ticks(let d, let q, _): "s|\(d.n)|\(q)"
+        case .reached(let g, _): "f|\(g)"
         // A plant is picked once and a wish granted once, whichever day and device it was.
         case .tend(let d, let act, _, _): act.hasPrefix("harvest") || act.hasPrefix("wish") ? "h|\(act)" : "h|\(d.n)|\(act)"
         }
@@ -76,6 +82,7 @@ public struct Entry: Codable, Hashable, Identifiable, Sendable {
     /// every device picks the same winner.
     func beats(_ other: Entry) -> Bool {
         if case .began(let a) = kind, case .began(let b) = other.kind, a != b { return a < b }
+        if case .reached(_, let a) = kind, case .reached(_, let b) = other.kind, a != b { return a < b }
         return (at, id) > (other.at, other.id)
     }
 }
@@ -126,6 +133,14 @@ public struct Journal: Codable, Hashable, Sendable {
     }
     public var began: Day? {
         if let e = entries["began"], case .began(let d) = e.kind { return d }
+        return nil
+    }
+    public func ticks(_ day: Day, _ quest: String) -> Set<Int> {
+        if let e = entries["s|\(day.n)|\(quest)"], case .ticks(_, _, let s) = e.kind { return Set(s) }
+        return []
+    }
+    public func reached(_ goal: String) -> Day? {
+        if let e = entries["f|\(goal)"], case .reached(_, let d) = e.kind { return d }
         return nil
     }
     public func usedRest(_ day: Day) -> Bool {

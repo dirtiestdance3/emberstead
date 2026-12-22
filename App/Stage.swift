@@ -17,6 +17,7 @@ final class Stage {
     var game: Game { practice ?? home }
 
     init() {
+        Sounds.shared.warm()
         opening = home.isDemo && Demo.argument("-intro") == nil ? .none : .full
         if Demo.argument("-practice") != nil { startPractice() }
     }
@@ -48,10 +49,13 @@ final class Music {
     /// The track you can hear right now.
     private(set) var playing: Chiptune.Track?
     @ObservationIgnored private var paused = false
+    @ObservationIgnored private var hushed = false
     @ObservationIgnored private var wanted: Chiptune.Track?
 
     func toggle() { on.toggle(); UserDefaults.standard.set(on, forKey: "music"); apply() }
     func pause(_ p: Bool) { paused = p; apply() }
+    /// Steps back so something else can be heard.
+    func quiet(_ q: Bool) { hushed = q; apply() }
     func dream(_ begins: Bool) { dreams = max(0, dreams + (begins ? 1 : -1)) }
     func play(_ track: Chiptune.Track) { wanted = track; apply() }
 
@@ -77,7 +81,7 @@ final class Music {
         #endif
         if !p.isPlaying { p.volume = 0; p.play() }
         playing = p.isPlaying ? now : nil
-        p.setVolume(Music.volume, fadeDuration: 1.8)
+        p.setVolume(Music.volume * (hushed ? 0.12 : 1), fadeDuration: hushed ? 0.5 : 1.8)
     }
     /// The synthesizer writes each track once and keeps it as a sound file.
     private func load(_ track: Chiptune.Track) {

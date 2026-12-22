@@ -65,8 +65,10 @@ public struct ChapterState: Identifiable, Hashable, Sendable {
     public var pace: Pace?
     /// What it takes from here, such as "About $62 a week gets you there".
     public var advice = ""
-    /// A second line for the current week.
+    /// A second line for the current week, and the numbers behind it.
     public var note = ""
+    public var weekHave = 0.0
+    public var weekNeed = 0.0
     public enum Pace: Sendable { case ahead, onTrack, behind }
     public var id: String { chapter.id }
 
@@ -210,6 +212,8 @@ public struct GameState: Sendable {
     public var totalStudyMinutes = 0
     public var questsDone = 0
     public var story: [GoalState] = []
+    /// Goals that have been reached, in the order they were. Each one has a statue.
+    public var monuments: [GoalState] = []
 
     /// Goals worth showing today: a step within 6 weeks, one with a pace to keep, or one that today's quests feed.
     public func goalsInPlay(_ limit: Int = .max) -> [GoalState] {
@@ -412,6 +416,7 @@ public struct Engine: Sendable {
             count(Double(by.values.filter { $0 >= per }.count), Double(weeks))
             c.unit = "weeks"; c.detail = "\(min(weeks, Int(c.have))) of \(weeks) good weeks"
             c.note = "\(min(per, by[today.weekStart] ?? 0)) of \(per) this week"
+            c.weekHave = Double(by[today.weekStart] ?? 0); c.weekNeed = Double(per)
         case .amount(let start, let target, let unit, _):
             let now = readings.last?.value ?? start, span = target - start
             c.have = now; c.need = target; c.unit = unit; c.readings = readings.map(\.value)
@@ -512,6 +517,8 @@ public struct Engine: Sendable {
             let s = d == today ? g.todaySummary : summary(d)
             g.status[d] = s.status
             dawn = health
+            // A day with nothing on it is neither here nor there.
+            if s.quests.isEmpty, s.status == .kept { d = d + 1; continue }
             health = min(100, max(0, health + Vigor.change(s.status, done: s.doneCount, chores: chores[d] ?? 0)))
             switch s.status {
             case .kept:
@@ -552,6 +559,7 @@ public struct Engine: Sendable {
 
         g.xp = xp; g.coins = max(0, coins); g.level = Level(xp: xp)
 
+        g.monuments = g.story.filter { $0.horizon == .finished }.map { ($0, tale(of: $0).reached) }.sorted { ($0.1, $0.0.id) < ($1.1, $1.0.id) }.map(\.0)
         // Only what slipped on your watch: not dates from before you moved in.
         g.late = g.story.flatMap(\.chapters).filter { c in c.overdue && c.isByHand && c.date.map { today - $0 <= 30 && $0 >= began } ?? false }
         let most = 100 - min(40, g.late.count * 10)

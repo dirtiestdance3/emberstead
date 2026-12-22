@@ -48,13 +48,13 @@ struct StageView: View {
 }
 
 enum Tab: String, CaseIterable, Identifiable {
-    case today, calendar, trails, homestead, coach
+    case tasks, calendar, cottage
     var id: String { rawValue }
     var title: String {
-        switch self { case .today: "Today"; case .calendar: "Calendar"; case .trails: "Trails"; case .homestead: "Homestead"; case .coach: "Coach" }
+        switch self { case .tasks: "Tasks"; case .calendar: "Calendar"; case .cottage: "Cottage" }
     }
     var icon: Icon {
-        switch self { case .today: .scroll; case .calendar: .calendar; case .trails: .map; case .homestead: .house; case .coach: .shirt }
+        switch self { case .tasks: .scroll; case .calendar: .calendar; case .cottage: .house }
     }
 }
 
@@ -62,7 +62,10 @@ struct RootView: View {
     @Environment(Game.self) private var game
     @Environment(Stage.self) private var stage
     @Environment(\.scenePhase) private var phase
-    @State private var tab = Demo.argument("-tab").flatMap(Tab.init(rawValue:)) ?? .today
+    @Environment(\.accessibilityReduceMotion) private var still
+    /// The keyboard is up, so the tabs make room.
+    @State private var typing = false
+    @State private var tab = Demo.argument("-tab").flatMap(Tab.init(rawValue:)) ?? .tasks
 
     var body: some View {
         pages
@@ -76,12 +79,12 @@ struct RootView: View {
                         TourView(walk: w, target: w.stop.spot.flatMap { spots[$0.rawValue] }.map { geo[$0] }, tab: spots["tab." + w.stop.tab].map { geo[$0] }, size: geo.size) { n in
                             stage.walk?.at += n
                         } end: { whole in
-                            stage.walk = nil; tab = .today; game.finishTour(whole)
+                            stage.walk = nil; tab = .tasks; game.finishTour(whole)
                         }
                     }
                 }
             }
-            .overlay { if game.setback, stage.opening == .none, stage.walk == nil { SetbackView { game.faceSetback(); tab = .today } } }
+            .overlay { if game.setback, stage.opening == .none, stage.walk == nil { SetbackView { game.faceSetback(); tab = .tasks } } }
             .task(id: firstGoal) {
                 // The first goal is made: once the sheet is out of the way, the coach steps in.
                 guard let g = firstGoal else { return }
@@ -89,9 +92,42 @@ struct RootView: View {
                 if !Task.isCancelled { stage.showAround(game, goal: game.state.story.first { $0.id == g }) }
             }
             .onChange(of: stage.walk?.at) { follow() }
+            // `-finale <goal>` shows a finished goal's finale.
+            .onAppear { if game.isDemo, let g = Demo.argument("-finale") { game.finaleAgain = g } }
             // `-tour 5` opens on the fifth stop, for screenshots.
             .onAppear { if game.isDemo, let n = Demo.argument("-tour").flatMap({ Int($0) }) { stage.showAround(game, goal: nil); if var w = stage.walk { w.at = min(max(0, n - 1), w.stops.count - 1); stage.walk = w } } }
-            .overlay { if let c = game.celebrations.first { CelebrationView(item: c) { game.celebrations.removeFirst() } } }
+            .overlay {
+                // Animated on its own, so the page behind it doesn't fade along. It comes in on the
+                // far side from where you tapped, clear of whatever you're about to tick next.
+                GeometryReader { geo in
+                    if let m = game.moment {
+                        let high = (m.from?.y ?? 0) - geo.frame(in: .global).minY > geo.size.height * 0.5
+                        MomentView(moment: m).id(m.id).padding(.horizontal, 12).padding(high ? .top : .bottom, high ? 8 : 74)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: high ? .top : .bottom)
+                            .transition(.move(edge: high ? .top : .bottom).combined(with: .opacity))
+                            .task { try? await Task.sleep(for: .seconds(4.5)); if !Task.isCancelled { game.clear(m.id) } }
+                    }
+                }
+                .animation(.snappy(duration: 0.3), value: game.moment?.id)
+            }
+            .overlayPreferenceValue(SpotKey.self) { spots in
+                if let m = game.moment, let from = m.from, !still {
+                    GeometryReader { geo in
+                        let origin = geo.frame(in: .global).origin, to = spots["stats"].map { geo[$0] }
+                        // When the numbers are scrolled out of sight, the coins leave by the top.
+                        FlightView(from: CGPoint(x: from.x - origin.x, y: from.y - origin.y), to: CGPoint(x: to?.midX ?? geo.size.width / 2, y: max(-30, to?.midY ?? -30)), stars: min(6, 1 + m.xp / 20), coins: min(5, m.coins / 2)).id(m.id)
+                    }
+                }
+            }
+            .overlay {
+                if let c = game.celebrations.first, !game.hold {
+                    if case .goal(let id) = c.kind, stage.practice == nil { FinaleView(goal: id, coins: c.coins) { next() }.id(c.id) }
+                    else { CelebrationView(item: c) { next() }.id(c.id) }
+                } else if let id = game.finaleAgain { FinaleView(goal: id, again: true) { game.finaleAgain = nil } }
+            }
+            .sensoryFeedback(trigger: game.pulse) { _, p in
+                switch p.kind { case .tick: .impact(weight: .medium); case .big: .success; case .undo: .impact(flexibility: .soft); case .light: .selection }
+            }
             .overlay(alignment: .top) { if let n = game.notice { NoticeView(text: n) { game.notice = nil } } }
             .task {
                 // Keep the clock, light and Now card current while the app is open.
@@ -107,17 +143,22 @@ struct RootView: View {
                     if phase != .background { await game.glanceAtRoutine() }
                 }
             }
-            .onChange(of: game.goalToShow) { if game.goalToShow != nil { tab = .trails } }
+            .onChange(of: game.goalToShow) { if game.goalToShow != nil { tab = .tasks } }
+            .onChange(of: game.cottageToShow) { if game.cottageToShow { tab = .cottage; game.cottageToShow = false } }
             .modifier(AskAboutRoutine())
+            #if os(iOS)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
+            #endif
     }
     /// The goal that starts the tour, when it's time for one.
     var firstGoal: String? {
         guard game.profile.onboarded, !game.profile.toured, stage.opening == .none, stage.practice == nil, stage.walk == nil, game.celebrations.isEmpty, !game.setback else { return nil }
         return game.state.story.last { $0.id.hasPrefix("goal.") }?.id
     }
+    func next() { if !game.celebrations.isEmpty { game.celebrations.removeFirst() } }
     func follow() {
         guard let t = stage.walk.flatMap({ Tab(rawValue: $0.stop.tab) }) else { return }
-        if t == .trails { game.goalToShow = "" }
         tab = t
     }
     var pages: some View {
@@ -128,7 +169,7 @@ struct RootView: View {
                 if !game.profile.onboarded { WelcomeView() }
                 else if wide {
                     HStack(spacing: 0) { SideBar(tab: $tab); screen(wide: true) }
-                } else { screen(wide: false); BottomBar(tab: $tab) }
+                } else { screen(wide: false); if !typing { BottomBar(tab: $tab) } }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -136,11 +177,9 @@ struct RootView: View {
     @ViewBuilder func screen(wide: Bool) -> some View {
         Group {
             switch tab {
-            case .today: TodayView(wide: wide)
+            case .tasks: TasksView()
             case .calendar: CalendarView(wide: wide)
-            case .trails: TrailsView(wide: wide)
-            case .homestead: HomesteadView(wide: wide)
-            case .coach: CoachView(wide: wide)
+            case .cottage: HomesteadView(wide: wide)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -174,6 +213,7 @@ struct BottomBar: View {
 
 struct SideBar: View {
     @Environment(Game.self) private var game
+    @State private var stats = false
     @Binding var tab: Tab
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -195,13 +235,15 @@ struct SideBar: View {
                 .accessibilityAddTraits(t == tab ? .isSelected : [])
             }
             Spacer()
-            VStack(alignment: .leading, spacing: 8) {
-                HStack { IconView(.flame, size: 24); Text("\(game.state.streak)-day streak").pixel(16, bold: true) }
-                CoinLabel(coins: game.state.coins)
-                Text("Level \(game.state.level.number)").pixel(16)
-                PixelBar(value: game.state.level.fraction, fill: Theme.gold)
+            Button { stats = true } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Level \(game.state.level.number)").pixel(16)
+                    PixelBar(value: game.state.level.fraction, fill: Theme.gold)
+                }
+                .framed(Theme.inset).contentShape(Rectangle())
             }
-            .framed(Theme.inset).spot(.stats)
+            .buttonStyle(.plain).accessibilityHint("Shows your level, streak and bounties")
+            .sheet(isPresented: $stats) { StatsSheet() }
         }
         .padding(12).frame(width: 206)
         .background(Theme.card)
@@ -225,9 +267,14 @@ struct CelebrationView: View {
     @Environment(\.accessibilityReduceMotion) private var still
     var item: Coach.Celebration
     var close: () -> Void
+    @State private var beat = 0
+    var sound: Chiptune.Sound {
+        switch item.kind { case .level: .level; case .boss: .boss; case .chapter: .step; case .goal: .goal; case .perfect: .dayDone; case .streak, .rekindled, .restored: .level; case .bounty: .coin }
+    }
     var body: some View {
         ZStack {
             Color.black.opacity(0.55).ignoresSafeArea().onTapGesture(perform: close)
+            Confetti()
             VStack(spacing: 14) {
                 Text(item.title).pixel(28, bold: true, Theme.accent).multilineTextAlignment(.center)
                 TimelineView(.periodic(from: .now, by: 0.3)) { t in
@@ -246,6 +293,8 @@ struct CelebrationView: View {
             }
             .framed(padding: 22).padding(24).frame(maxWidth: 420)
         }
+        .onAppear { Sounds.shared.play(sound); beat += 1 }
+        .sensoryFeedback(.success, trigger: beat)
         .accessibilityAddTraits(.isModal)
     }
 }
@@ -273,7 +322,7 @@ struct AskAboutRoutine: ViewModifier {
     static func take(_ music: () -> String) async {
         guard let path = Demo.argument("-snap") else { return }
         try? await Task.sleep(for: .seconds(Demo.argument("-snapAfter").flatMap { Double($0) } ?? 2.5))
-        print("music playing:", music())
+        print("music playing:", music(), "| sounds:", Sounds.shared.played)
         guard let view = NSApp.windows.first(where: \.isVisible)?.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))

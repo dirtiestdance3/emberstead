@@ -90,7 +90,7 @@ struct Shelf: View {
                     Button { page = now + 1 } label: { Text("›").pixel(22, bold: true) }.buttonStyle(.pixelQuiet).disabled(now == pages - 1).accessibilityLabel("Next page")
                 }
             }
-            Text(slot == .decoration ? "Decorations go straight onto the homestead." : "Clothes fit you and your coach. Put them on from the Coach page.").pixel(15, Theme.soft)
+            Text(slot == .decoration ? "Decorations go straight to the cottage." : "Clothes fit you and your coach. Tap your coach's picture above to put them on.").pixel(15, Theme.soft)
         }
     }
     func card(_ i: ShopItem) -> some View {

@@ -9,12 +9,7 @@ struct TickBox: View {
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            ZStack {
-                PixelRect().fill(Theme.frame)
-                PixelRect(inset: 3).fill(done ? Color(hex: 0xDCEBB8) : Theme.paper)
-                if done { IconView(.check, size: 28) }
-            }
-            .frame(width: 44, height: 44).contentShape(Rectangle())
+            Stamp(done: done)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label).accessibilityValue(done ? "Done" : "Not done")
@@ -36,7 +31,6 @@ struct PaceTag: View {
 struct GoalRow: View {
     @Environment(Game.self) private var game
     var goal: GoalState
-    var week: (done: Int, planned: Int)?
     var action: () -> Void
 
     var body: some View {
@@ -48,17 +42,14 @@ struct GoalRow: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(goal.trail.title).pixel(18, bold: true).multilineTextAlignment(.leading)
                         Spacer(minLength: 4)
-                        if goal.horizon == .finished { IconView(.check, size: 18) } else if let p = c?.pace { PaceTag(pace: p) }
+                        if goal.horizon == .finished { IconView(.check, size: 18) } else if c?.pace == .behind { PaceTag(pace: .behind) }
                     }
-                    if let c {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(c.chapter.title).pixel(15, Theme.soft).multilineTextAlignment(.leading)
-                            Spacer(minLength: 4)
-                            if c.date != nil { Text(c.when(game.today)).pixel(15, c.overdue || c.date == game.today ? Theme.accent : Theme.soft).fixedSize() }
-                        }
+                    PixelBar(value: goal.progress, fill: Theme.color(goal.trail.area), height: 12).animation(.easeOut(duration: 0.6), value: goal.progress)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(line).pixel(15, Theme.soft).lineLimit(1)
+                        Spacer(minLength: 4)
+                        if let c, c.date != nil { Text(c.when(game.today)).pixel(15, c.overdue || c.date == game.today ? Theme.accent : Theme.soft).fixedSize() }
                     }
-                    PixelBar(value: goal.progress, fill: Theme.color(goal.trail.area), height: 12)
-                    if let line { Text(line).pixel(14, Theme.soft).multilineTextAlignment(.leading) }
                 }
             }
             .contentShape(Rectangle())
@@ -66,33 +57,10 @@ struct GoalRow: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine).accessibilityHint("Opens this goal")
     }
-    var line: String? {
-        var parts: [String] = []
-        if goal.chapters.count > 1 { parts.append("\(goal.doneCount) of \(goal.chapters.count) steps") }
-        if let c = goal.current, !c.detail.isEmpty { parts.append(c.detail) }
-        if let week, week.planned > 0 { parts.append("\(week.done) of \(week.planned) this week") }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-}
-
-/// The few goals that matter today.
-struct GoalsToday: View {
-    @Environment(Game.self) private var game
-    var limit: Int
-    @State private var adding = false
-    var body: some View {
-        let play = game.state.goalsInPlay(), open = game.state.story.filter { $0.horizon != .finished }.count
-        VStack(alignment: .leading, spacing: 14) {
-            SectionTitle("Goals", note: open > 0 ? "\(open) under way" : "")
-            if open == 0 { Text("Nothing on the horizon yet. Pick something for this week, or for years from now.").pixel(17, Theme.soft).fixedSize(horizontal: false, vertical: true) }
-            ForEach(play.prefix(limit)) { g in GoalRow(goal: g, week: game.engine.week(of: game.today, for: g)) { game.goalToShow = g.id } }
-            HStack {
-                if open > min(limit, play.count) { Button("See all goals") { game.goalToShow = "" }.buttonStyle(.pixelQuiet) }
-                Button("New goal") { adding = true }.buttonStyle(.pixelQuiet)
-            }
-        }
-        .framed()
-        .sheet(isPresented: $adding) { AddSheet(goalsOnly: true) }
+    /// The step you're on, or how far along the only one is.
+    var line: String {
+        guard let c = goal.current else { return goal.horizon == .finished ? "Finished" : "" }
+        return goal.chapters.count > 1 || c.detail.isEmpty ? c.chapter.title : c.detail
     }
 }
 
@@ -106,23 +74,22 @@ struct DueSteps: View {
         let list = game.state.due(on: day).filter { filter == nil || $0.goal.trail.area == filter }
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) { Text("Due for a goal").pixel(16, bold: true, Theme.accent); Rectangle().fill(Theme.edge).frame(height: 2) }
                 ForEach(list, id: \.step.id) { goal, c in
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
+                        if c.chapter.goal == .tap { TickBox(done: c.finished, label: c.chapter.title) { game.finish(c, !c.finished) } }
                         Button { open = OpenStep(id: c.id) } label: {
                             HStack(spacing: 10) {
-                                IconView(c.chapter.boss == nil ? goal.trail.face : .crown, size: 30).padding(6).background { PixelRect().fill(Theme.color(goal.trail.area).opacity(0.28)) }
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(c.chapter.title).pixel(18, bold: true, c.finished ? Theme.soft : Theme.ink).strikethrough(c.finished, color: Theme.soft).multilineTextAlignment(.leading)
                                     Text([goal.trail.title, c.finished ? "done" : c.overdue ? c.when(game.today) : c.detail].filter { !$0.isEmpty }.joined(separator: " · ")).pixel(15, c.overdue ? Theme.accent : Theme.soft).multilineTextAlignment(.leading)
                                 }
                                 Spacer(minLength: 0)
+                                IconView(c.chapter.boss == nil ? .flag : .crown, size: 20)
                             }
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        if c.chapter.goal == .tap { TickBox(done: c.finished, label: c.chapter.title) { game.finish(c, !c.finished) } }
-                        else if !c.finished { Button("Log") { open = OpenStep(id: c.id) }.buttonStyle(.pixel) }
+                        if c.chapter.goal != .tap, !c.finished { BumpButtons(step: c, most: 1).frame(width: 84) }
                     }
                     .framed(c.finished ? Theme.inset : Theme.card, border: c.overdue || day == game.today && !c.finished ? Theme.button : Theme.frame, padding: 10)
                 }
@@ -157,6 +124,8 @@ struct StepSheet: View {
 struct AmountLog: View {
     @Environment(Game.self) private var game
     var step: ChapterState
+    /// Whether to offer typing the whole number, not just adding to it.
+    var typed = true
     @State private var text = ""
 
     static func number(_ s: String) -> Double? { Double(s.filter { "0123456789.-".contains($0) }) }
@@ -164,7 +133,12 @@ struct AmountLog: View {
         if case .amount(let start, _, let unit, _) = step.chapter.goal {
             VStack(alignment: .leading, spacing: 10) {
                 if step.readings.count > 1 { chart(Array(step.readings.suffix(12)), start, unit) }
-                Text("Where is it now?").pixel(16, Theme.soft)
+                BumpButtons(step: step)
+                if let m = game.moment, m.step == step.id, let g = m.gains.first {
+                    HStack { Text("\(g.amount) logged").pixel(17, bold: true, Theme.good); Spacer(); Button("Undo") { game.undo() }.buttonStyle(.pixelQuiet) }
+                }
+                if typed || step.bumps.isEmpty {
+                Text(step.bumps.isEmpty ? "Where is it now?" : "Or type the new total").pixel(16, Theme.soft)
                 HStack(spacing: 8) {
                     if isMoney(unit) { Text(unit).pixel(17, Theme.soft) }
                     TextField(plain(step.have), text: $text).textFieldStyle(.plain).font(Theme.font(20, bold: true)).foregroundStyle(Theme.ink)
@@ -175,6 +149,7 @@ struct AmountLog: View {
                         .onSubmit(save).accessibilityLabel("New number")
                     if !unit.isEmpty, !isMoney(unit) { Text(unit).pixel(17, Theme.soft) }
                     Button("Log it", action: save).buttonStyle(.pixel).disabled(AmountLog.number(text) == nil)
+                }
                 }
             }
         }
@@ -195,53 +170,6 @@ struct AmountLog: View {
 
 // MARK: - Calendar
 
-/// What this week does for each goal.
-struct GoalsThisWeek: View {
-    @Environment(Game.self) private var game
-    var day: Day
-    var filter: Area?
-    var body: some View {
-        let list = game.state.story.filter { filter == nil || $0.trail.area == filter }.map { ($0, game.engine.week(of: day, for: $0)) }.filter { $0.1.planned > 0 }
-        if !list.isEmpty {
-            VStack(alignment: .leading, spacing: 9) {
-                SectionTitle("This week's steps toward")
-                ForEach(list, id: \.0.id) { g, w in
-                    Button { game.goalToShow = g.id } label: {
-                        HStack(spacing: 8) {
-                            IconView(g.trail.face, size: 20)
-                            Text(g.trail.title).pixel(17, bold: true).multilineTextAlignment(.leading)
-                            Spacer(minLength: 4)
-                            PixelBar(value: Double(w.done) / Double(w.planned), fill: Theme.color(g.trail.area), height: 10).frame(width: 70)
-                            Text("\(w.done) of \(w.planned)").pixel(15, Theme.soft).frame(minWidth: 52, alignment: .trailing)
-                        }
-                        .frame(minHeight: 28).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .framed()
-        }
-    }
-}
-
-/// Goals that run through these days, so long ones stay visible between milestones.
-struct GoalsUnderWay: View {
-    @Environment(Game.self) private var game
-    var from: Day, to: Day
-    var filter: Area?
-    var body: some View {
-        let list = game.state.story.filter { g in
-            (filter == nil || g.trail.area == filter) && g.horizon != .finished && g.start <= to && (g.end ?? to) >= from
-        }
-        if !list.isEmpty {
-            VStack(alignment: .leading, spacing: 14) {
-                SectionTitle("Goals under way")
-                ForEach(list) { g in GoalRow(goal: g) { game.goalToShow = g.id } }
-            }
-            .framed()
-        }
-    }
-}
 
 /// The year as a row of trails: where each goal runs, its stops, and today.
 struct YearPage: View {

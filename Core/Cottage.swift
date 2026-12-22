@@ -199,11 +199,13 @@ public enum Cottage {
 /// The walk round the app after your first goal, told by the coach.
 public enum Tour {
     /// The parts of the screen it points at.
-    public enum Spot: String, CaseIterable, Sendable { case cottage, stats, health, streak, quests, add, calendar, goals, practice, energy, places, shop, coach }
+    public enum Spot: String, CaseIterable, Sendable { case quests, add, stats, spans, goals, calendar, places, energy, shop, you }
     public struct Stop: Hashable, Sendable {
         /// Nil shows the coach alone, in the middle.
         public var spot: Spot?
         public var tab: String
+        /// Which part of the Tasks page: "today" or "goals".
+        public var view: String?
         public var title: String
         public var text: String
     }
@@ -212,21 +214,18 @@ public enum Tour {
     public static func stops(player: String, goal: String) -> [Stop] {
         let name = player.isEmpty ? "friend" : player
         return [
-            .init(spot: nil, tab: "today", title: "Your first goal!", text: "\"\(goal)\" is on the map, \(name). Let me show you around. It takes a minute."),
-            .init(spot: .cottage, tab: "today", title: "Home", text: "This is your cottage. It does well when you do, and what I say here changes with how your day is going."),
-            .init(spot: .stats, tab: "today", title: "Your numbers", text: "Your level, your streak and your coins. Every quest you finish adds to them. The note turns the music on or off."),
-            .init(spot: .streak, tab: "today", title: "The fire", text: "Do a little of what the day asks for and the fire stays lit. Sick or travelling? Tap Rest day to spend a token."),
-            .init(spot: .quests, tab: "today", title: "The quest board", text: "Tap the box when something's done. Tap its name for details, a shorter version, or to change it."),
-            .init(spot: .add, tab: "today", title: "Add anything", text: "Tap the plus and say it your way, like \"gym mon wed fri at 5:30\". I'll work out the rest."),
-            .init(spot: .health, tab: "today", title: "The cottage's health", text: "Miss days and the crops wilt, the color drains and the fire dies down. Keep working on your goals and it all comes back."),
-            .init(spot: .calendar, tab: "calendar", title: "Calendar", text: "See your plan by day, week, month or year. Use the arrows to move, and tap a day to open it."),
-            .init(spot: .goals, tab: "trails", title: "Trails", text: "Every goal is a trail. Tap one to walk along it, log how far you've come, or edit it."),
-            .init(spot: .practice, tab: "trails", title: "Look ahead", text: "Tap here to play the days forward on a copy and see how your goals turn out. Nothing real changes."),
-            .init(spot: .energy, tab: "homestead", title: "Energy", text: "Each quest you finish gives you one energy to spend around the cottage."),
-            .init(spot: .places, tab: "homestead", title: "Tap around", text: "Tap the patch to plant and water, the pond to fish, the coop to feed the hens, or the yard to stoke the fire. Tap me for a wish."),
-            .init(spot: .shop, tab: "homestead", title: "Shop and book", text: "Spend coins on clothes, decorations or real treats. The book keeps everything you've grown and caught."),
-            .init(spot: .coach, tab: "coach", title: "You and me", text: "Dress us up, check your progress, and change reminders, music and your routine under Settings."),
-            .init(spot: nil, tab: "today", title: "That's the lot", text: "Here's \(gift.coins) coins to start you off. Pick the easiest quest on the board, and I'll see you by the fire."),
+            .init(spot: nil, tab: "tasks", view: "today", title: "Your first goal!", text: "\"\(goal)\" is on the map, \(name). Let me show you around. It takes a minute."),
+            .init(spot: .quests, tab: "tasks", view: "today", title: "Today's tasks", text: "Tap the box when something's done. Tap its name for details, or swipe it left to skip or move it."),
+            .init(spot: .add, tab: "tasks", view: "today", title: "Add anything", text: "Type it your way and press return, like \"gym mon wed fri at 5:30\". I'll work out the rest."),
+            .init(spot: .stats, tab: "tasks", view: "today", title: "The fire and your coins", text: "Do a little each day and the fire stays lit. Tap here for your level, this week's bounties and rest days."),
+            .init(spot: .spans, tab: "tasks", view: "today", title: "The bigger things", text: "Goals for the coming months, and for the years, live here. Look in when you've time to plan."),
+            .init(spot: .goals, tab: "tasks", view: "goals", title: "Your goals", text: "Every goal is a trail. Tap one to walk along it, log how far you've come, or change it."),
+            .init(spot: .calendar, tab: "calendar", title: "Calendar", text: "Tap a day to see it and add to it. Tap the month's name to see the whole month."),
+            .init(spot: .places, tab: "cottage", title: "The cottage", text: "It does well when you do. Skip too many days and the color drains away, but working on your goals always brings it back."),
+            .init(spot: .energy, tab: "cottage", title: "Energy", text: "Each task you finish gives one energy. Spend it on the patch, the pond, the coop or the yard. Tap me for a wish."),
+            .init(spot: .shop, tab: "cottage", title: "Shop and book", text: "Spend coins on clothes, decorations or real treats. The book keeps what you've grown, caught and reached."),
+            .init(spot: .you, tab: "cottage", title: "You and me", text: "Tap my picture to dress us up, check your progress, or change reminders, music and your routine."),
+            .init(spot: nil, tab: "tasks", view: "today", title: "That's the lot", text: "Here's \(gift.coins) coins to start you off. Pick the easiest task on the list, and I'll see you by the fire."),
         ]
     }
 }
