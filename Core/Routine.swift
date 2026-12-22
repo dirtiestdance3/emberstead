@@ -13,6 +13,8 @@ public struct Routine: Hashable, Sendable {
     /// Chapters you marked done by hand.
     public var done: Set<String> = []
     public var rewards: [RealReward] = []
+    /// Where each number goal stands now, by step.
+    public var now: [String: Double] = [:]
 
     public static let fileName = "Emberstead Routine.json"
     public static let format = "emberstead-routine"
@@ -34,6 +36,8 @@ public struct Routine: Hashable, Sendable {
         goals = Story.trails(journal)
         done = Set(goals.flatMap(\.chapters).filter { $0.goal == .tap && journal.chapterDone($0.id) != nil }.map(\.id))
         rewards = Shop.rewards(journal)
+        let logged = journal.readings()
+        for c in goals.flatMap(\.chapters) { if case .amount(let start, _, _, _) = c.goal { now[c.id] = logged[c.id]?.last?.value ?? start } }
     }
     /// The current version of every block that still has days ahead of it.
     static func live(_ journal: Journal, today: Day) -> [Block] {
@@ -98,14 +102,22 @@ public struct Routine: Hashable, Sendable {
         func step(_ c: Chapter) -> JSONText {
             var f: [JSONText.Field] = [.init("id", .string(c.id)), .init("title", .string(c.title)), .init("summary", .string(c.summary))]
             if let d = c.date { f.append(.init("date", Routine.date(d))) }
-            if case .quests(let tags, let count, let from, let to) = c.goal {
-                var g: [JSONText.Field] = [.init("tags", strings(tags)), .init("times", n(count)), .init("from", Routine.date(from))]
-                if to != Story.far { g.append(.init("to", Routine.date(to))) }
-                f.append(.init("finish", .object(g)))
-            } else { f.append(.init("done", .bool(done.contains(c.id)))) }
+            if let e = c.effort { f.append(.init("effort", .string(e.rawValue))) }
+            func finish(_ tags: [String], _ what: [JSONText.Field], _ from: Day, _ to: Day = Story.far) {
+                f.append(.init("finish", .object([.init("tags", strings(tags))] + what + [.init("from", Routine.date(from))] + (to == Story.far ? [] : [.init("to", Routine.date(to))]))))
+            }
+            switch c.goal {
+            case .tap: f.append(.init("done", .bool(done.contains(c.id))))
+            case .quests(let tags, let count, let from, let to): finish(tags, [.init("times", n(count))], from, to)
+            case .total(let m, let tags, let amount, let from, let to): finish(tags, [.init(m.rawValue, .number(amount))], from, to)
+            case .streak(let tags, let days, let from): finish(tags, [.init("daysInARow", n(days))], from)
+            case .weeks(let tags, let per, let weeks, let from): finish(tags, [.init("timesPerWeek", n(per)), .init("weeks", n(weeks))], from)
+            case .amount(let start, let target, let unit, let from):
+                f.append(.init("amount", .object([.init("start", .number(start)), .init("target", .number(target)), .init("unit", .string(unit)), .init("now", .number(now[c.id] ?? start)), .init("from", Routine.date(from))])))
+            }
             if let b = c.boss {
                 var g: [JSONText.Field] = [.init("name", .string(b.name)), .init("taunt", .string(b.taunt)), .init("art", .string(b.sprite)), .init("from", Routine.date(b.from))]
-                if b.tags.isEmpty { g.append(.init("studyHours", .number(b.needed / 60))) }
+                if b.tags.isEmpty { if b.needed > 0 { g.append(.init("studyHours", .number(b.needed / 60))) } }
                 else { g += [.init("tags", strings(b.tags)), .init("times", .number(b.needed)), .init("unit", .string(b.unit))] }
                 f.append(.init("boss", .object(g)))
             }
@@ -118,7 +130,7 @@ public struct Routine: Hashable, Sendable {
             .init("items", .array(items.map(item))),
             .init("goals", .array(goals.map { t in
                 .object([.init("id", .string(t.id)), .init("title", .string(t.title)), .init("subtitle", .string(t.subtitle)),
-                         .init("area", .string(Routine.areaNames[t.area]!)), .init("steps", .array(t.chapters.map(step)))])
+                         .init("area", .string(Routine.areaNames[t.area]!))] + (t.starts.map { [.init("starts", Routine.date($0))] } ?? []) + [.init("steps", .array(t.chapters.map(step)))])
             })),
             .init("rewards", .array(rewards.map { .object([.init("id", .string($0.id)), .init("title", .string($0.title)), .init("coins", n($0.cost))]) })),
         ])
@@ -213,7 +225,7 @@ public struct Routine: Hashable, Sendable {
             switch j[k] {
             case .number(let d)?:
                 if range.contains(d) { return d }
-                bad(p + "." + k, "\"\(k)\" should be between \(Int(range.lowerBound)) and \(Int(range.upperBound))."); return nil
+                bad(p + "." + k, "\"\(k)\" should be between \(plain(range.lowerBound)) and \(plain(range.upperBound))."); return nil
             case nil, .null?: return nil
             default: bad(p + "." + k, "\"\(k)\" should be a number without quotes."); return nil
             }
@@ -333,8 +345,8 @@ public struct Routine: Hashable, Sendable {
             var steps = Set<String>()
             for (i, x) in goals.enumerated() {
                 let p = "goals[\(i)]", old = before("goals").first { $0.id == gids[i] }
-                guard let x = fields(x, p, "A goal", ["id", "title", "subtitle", "area", "steps"]) else { continue }
-                var t = Trail(id: gids[i], title: string(x, "title", p, need: true) ?? "", subtitle: string(x, "subtitle", p) ?? "", area: area(x, "area", p) ?? .play, chapters: [])
+                guard let x = fields(x, p, "A goal", ["id", "title", "subtitle", "area", "starts", "steps"]) else { continue }
+                var t = Trail(id: gids[i], title: string(x, "title", p, need: true) ?? "", subtitle: string(x, "subtitle", p) ?? "", area: area(x, "area", p) ?? .play, chapters: [], starts: date(x["starts"], p + ".starts"))
                 let list = self.list(x, "steps", p) ?? []
                 if list.isEmpty { bad(p, "A goal needs at least one step.") }
                 var ob: [JSONText] = []; if case .array(let a)? = old?["steps"] { ob = a }
@@ -344,7 +356,7 @@ public struct Routine: Hashable, Sendable {
                     let own = s.id != nil || ob.contains { $0.id == sids[k] }
                     let id = own ? sids[k] : "\(t.id).\(sids[k])"
                     if !steps.insert(id).inserted { bad("\(p).steps[\(k)]", "The step id \"\(id)\" is used twice.") }
-                    if let c = step(s, id, "\(p).steps[\(k)]", &r.done) { t.chapters.append(c) }
+                    if let c = step(s, id, "\(p).steps[\(k)]", &r.done, &r.now) { t.chapters.append(c) }
                 }
                 r.goals.append(t)
             }
@@ -440,15 +452,39 @@ public struct Routine: Hashable, Sendable {
         }
 
         static let art = ["giant", "warden", "tangle", "beast", "cloud", "watcher", "locksmith", "keeper"]
-        mutating func step(_ j: JSONText, _ id: String, _ p: String, _ done: inout Set<String>) -> Chapter? {
-            guard let x = fields(j, p, "A step", ["id", "title", "summary", "date", "finish", "done", "boss"]) else { return nil }
+        mutating func step(_ j: JSONText, _ id: String, _ p: String, _ done: inout Set<String>, _ now: inout [String: Double]) -> Chapter? {
+            guard let x = fields(j, p, "A step", ["id", "title", "summary", "date", "effort", "finish", "amount", "done", "boss"]) else { return nil }
             var goal = Chapter.Goal.tap
-            if let f = fields(x["finish"], p + ".finish", "\"finish\"", ["tags", "times", "from", "to"]) {
+            if let f = fields(x["finish"], p + ".finish", "\"finish\"", ["tags", "times", "miles", "hours", "daysInARow", "timesPerWeek", "weeks", "from", "to"]) {
                 let tags = strings(f, "tags", p + ".finish") ?? []
                 if tags.isEmpty { bad(p + ".finish", "\"finish\" needs \"tags\": the tags of the items that count.") }
-                goal = .quests(tags: tags, count: whole(f, "times", p + ".finish", 1...10_000) ?? 1, from: date(f["from"], p + ".finish.from") ?? today, to: date(f["to"], p + ".finish.to") ?? Story.far)
+                let q = p + ".finish", from = date(f["from"], q + ".from") ?? today, to = date(f["to"], q + ".to") ?? Story.far
+                let kinds = ["times", "miles", "hours", "daysInARow", "timesPerWeek"].filter { f[$0] != nil && f[$0] != .null }
+                if kinds.count > 1 { bad(q + "." + kinds[1], "Use only one of \(kinds.map { "\"\($0)\"" }.joined(separator: " and ")).") }
+                if to < from { bad(q + ".to", "\"to\" is before \"from\".") }
+                if f["to"] != nil, ["daysInARow", "timesPerWeek"].contains(kinds.first) { bad(q + ".to", "\"to\" doesn't go with \"\(kinds[0])\". Give the step a \"date\" instead.") }
+                if f["weeks"] != nil, kinds.first != "timesPerWeek" { bad(q + ".weeks", "\"weeks\" only goes with \"timesPerWeek\".") }
+                switch kinds.first {
+                case "miles"?: goal = .total(.miles, tags: tags, amount: number(f, "miles", q, 0.1...100_000) ?? 1, from: from, to: to)
+                case "hours"?: goal = .total(.hours, tags: tags, amount: number(f, "hours", q, 0.1...100_000) ?? 1, from: from, to: to)
+                case "daysInARow"?: goal = .streak(tags: tags, days: whole(f, "daysInARow", q, 2...3650) ?? 2, from: from)
+                case "timesPerWeek"?:
+                    if f["weeks"] == nil { bad(q, "\"timesPerWeek\" also needs \"weeks\": how many good weeks finish the step.") }
+                    goal = .weeks(tags: tags, perWeek: whole(f, "timesPerWeek", q, 1...50) ?? 1, weeks: whole(f, "weeks", q, 1...520) ?? 1, from: from)
+                default: goal = .quests(tags: tags, count: whole(f, "times", q, 1...10_000) ?? 1, from: from, to: to)
+                }
                 if x["done"] != nil { bad(p + ".done", "This step finishes by itself, so take out either \"done\" or \"finish\".") }
             }
+            if let a = fields(x["amount"], p + ".amount", "\"amount\"", ["start", "target", "unit", "now", "from"]) {
+                let q = p + ".amount", any = -1e12...1e12
+                let start = number(a, "start", q, any) ?? 0, target = number(a, "target", q, any)
+                if a["target"] == nil { bad(q, "\"amount\" needs a \"target\".") } else if target == start { bad(q + ".target", "\"target\" is the same as \"start\".") }
+                if x["finish"] != nil || x["done"] != nil { bad(q, "A step with an \"amount\" finishes when you reach it, so take out \(x["finish"] != nil ? "\"finish\"" : "\"done\"").") }
+                goal = .amount(start: start, target: target ?? 1, unit: string(a, "unit", q) ?? "", from: date(a["from"], q + ".from") ?? today)
+                now[id] = number(a, "now", q, any) ?? start
+            }
+            var effort: Effort?
+            if let s = string(x, "effort", p) { effort = Effort(rawValue: s.lowercased()); if effort == nil { bad(p + ".effort", "\"\(s)\" isn't an effort. Use easy, medium, hard or epic.") } }
             if bool(x, "done", p) == true { done.insert(id) }
             var boss: Boss?
             if let b = fields(x["boss"], p + ".boss", "\"boss\"", ["name", "taunt", "art", "from", "studyHours", "tags", "times", "unit"]) {
@@ -461,10 +497,14 @@ public struct Routine: Hashable, Sendable {
                     boss = Boss(name: name, taunt: string(b, "taunt", q) ?? "", sprite: art, tags: [], from: from, needed: h * 60, unit: "study hours")
                 } else if !tags.isEmpty {
                     boss = Boss(name: name, taunt: string(b, "taunt", q) ?? "", sprite: art, tags: tags, from: from, needed: number(b, "times", q, 1...10_000) ?? 10, unit: string(b, "unit", q) ?? "quests")
-                } else { bad(q, "A boss needs \"studyHours\", or \"tags\" with \"times\".") }
+                } else {
+                    if b["times"] != nil { bad(q + ".times", "\"times\" needs \"tags\": the tags of the items that wear the boss down.") }
+                    // The step's own progress does it, or for a plain step, the day itself.
+                    boss = Boss(name: name, taunt: string(b, "taunt", q) ?? "", sprite: art, tags: [], from: from, needed: 0, unit: "")
+                }
             }
             guard let title = string(x, "title", p, need: true) else { return nil }
-            return Chapter(id: id, title: title, summary: string(x, "summary", p) ?? "", date: date(x["date"], p + ".date"), goal: goal, boss: boss)
+            return Chapter(id: id, title: title, summary: string(x, "summary", p) ?? "", date: date(x["date"], p + ".date"), goal: goal, boss: boss, effort: effort)
         }
     }
 
@@ -522,6 +562,10 @@ public struct Routine: Hashable, Sendable {
         let steps = Set(new.goals.flatMap(\.chapters).map(\.id))
         for id in new.done.subtracting(old.done).sorted() { out.append(.chapter(id: id, done: true, day: today)); sum.other = true }
         for id in old.done.subtracting(new.done).sorted() where steps.contains(id) { out.append(.chapter(id: id, done: false, day: today)); sum.other = true }
+
+        for (id, v) in new.now.sorted(by: { $0.key < $1.key }) where (old.now[id] ?? {
+            if case .amount(let s, _, _, _)? = new.goals.flatMap(\.chapters).first(where: { $0.id == id })?.goal { return s } else { return v }
+        }()) != v { out.append(.log(step: id, day: today, value: v)); sum.other = true }
 
         for r in new.rewards where !old.rewards.contains(r) { out.append(.reward(r, deleted: false)); sum.other = true }
         for r in old.rewards where !new.rewards.contains(where: { $0.id == r.id }) { out.append(.reward(r, deleted: true)); sum.other = true }

@@ -53,7 +53,104 @@ public struct ChapterState: Identifiable, Hashable, Sendable {
     /// 1 is untouched, 0 is beaten.
     public var bossHealth: Double
     public var overdue: Bool
+    public var finished = false
+    /// The numbers behind `detail`. For a logged number, `have` is the latest reading.
+    public var have = 0.0
+    public var need = 0.0
+    public var unit = ""
+    public var readings: [Double] = []
+    public var start: Day?
+    public var pace: Pace?
+    /// What it takes from here, such as "About $62 a week gets you there".
+    public var advice = ""
+    /// A second line for the current week.
+    public var note = ""
+    public enum Pace: Sendable { case ahead, onTrack, behind }
     public var id: String { chapter.id }
+
+    /// You finish it yourself, by marking it done or logging a number.
+    public var isByHand: Bool { switch chapter.goal { case .tap, .amount: true; default: false } }
+    /// "due today", "in 3 weeks", "2 days late".
+    public func when(_ today: Day) -> String {
+        guard let date else { return "" }
+        if finished { return "done" }
+        return away(date - today)
+    }
+}
+
+/// How far off a day is, in words.
+public func away(_ n: Int) -> String {
+    switch n {
+    case ..<(-1): "\(-n) days late"
+    case -1: "1 day late"
+    case 0: "due today"
+    case 1: "due tomorrow"
+    case ..<14: "in \(n) days"
+    case ..<60: "in \((n + 3) / 7) weeks"
+    case ..<700: "in \((n + 15) / 30) months"
+    default: "in \((n + 180) / 365) years"
+    }
+}
+/// "1,250", "3.5"
+public func plain(_ v: Double) -> String {
+    let r = (abs(v) * 10).rounded() / 10, whole = Int(r)
+    var s = String(whole), out = ""
+    while s.count > 3 { out = "," + s.suffix(3) + out; s = String(s.dropLast(3)) }
+    let tenth = Int(((r - Double(whole)) * 10).rounded())
+    return (v < 0 && r > 0 ? "-" : "") + s + out + (tenth > 0 ? ".\(tenth)" : "")
+}
+/// "$1,250", "185 lb", "40%"
+public func quantity(_ v: Double, _ unit: String) -> String {
+    if let u = unit.first, "$€£¥".contains(u) { return (v < 0 ? "-" : "") + unit + plain(abs(v)) }
+    return unit.isEmpty ? plain(v) : unit == "%" ? plain(v) + "%" : plain(v) + " " + unit
+}
+
+/// A goal with all its steps, and where it stands as a whole.
+public struct GoalState: Identifiable, Sendable {
+    public enum Horizon: String, CaseIterable, Sendable {
+        case soon, season, long, open, finished
+        public var title: String {
+            switch self { case .soon: "Coming up"; case .season: "This season"; case .long: "The long haul"; case .open: "No end date"; case .finished: "Finished" }
+        }
+        public var note: String {
+            switch self { case .soon: "within 6 weeks"; case .season: "within 6 months"; case .long: "more than 6 months out"; case .open: "at your own pace"; case .finished: "" }
+        }
+    }
+    public var trail: Trail
+    public var chapters: [ChapterState]
+    public var start: Day
+    public var end: Day?
+    public var horizon: Horizon
+    /// Steps done plus the part of the current one that's behind you.
+    public var progress: Double
+    public var id: String { trail.id }
+    public var current: ChapterState? { chapters.first { $0.status == .current } }
+    public var doneCount: Int { chapters.filter(\.finished).count }
+
+    init(_ trail: Trail, _ chapters: [ChapterState], today: Day, began: Day) {
+        self.trail = trail; self.chapters = chapters
+        let dates = chapters.compactMap(\.date)
+        end = chapters.last?.date.map { max($0, dates.max()!) }
+        let known = trail.starts ?? chapters.compactMap(\.chapter.start).min() ?? began
+        start = dates.min().map { min(known, $0) } ?? known
+        let done = !chapters.isEmpty && chapters.allSatisfy(\.finished)
+        horizon = done ? .finished : end.map { $0 - today <= 42 ? .soon : $0 - today <= 183 ? .season : .long } ?? .open
+        let part = chapters.reduce(0) { $0 + ($1.finished ? 1 : $1.status == .current ? $1.progress : 0) }
+        progress = chapters.isEmpty ? 0 : part / Double(chapters.count)
+    }
+    public func isFed(by b: Block, on day: Day) -> Bool {
+        chapters.contains { c in
+            if c.finished && (c.date.map { day > $0 } ?? true) { return false }
+            let f = c.chapter.feed(on: day)
+            return f.tags.contains(b.tag) || f.study && b.area == .study
+        }
+    }
+    /// How soon it needs attention. Lower comes first.
+    func urgency(_ today: Day) -> Int {
+        guard let c = current else { return .max }
+        let days = c.date.map { $0 - today } ?? 400
+        return days <= 1 ? days - 1000 : days - (c.pace == .behind ? 30 : 0)
+    }
 }
 
 public struct Level: Hashable, Sendable {
@@ -102,6 +199,25 @@ public struct GameState: Sendable {
     public var totalMiles = 0.0
     public var totalStudyMinutes = 0
     public var questsDone = 0
+    public var story: [GoalState] = []
+
+    /// Goals worth showing today: a step within 6 weeks, one with a pace to keep, or one that today's quests feed.
+    public func goalsInPlay(_ limit: Int = .max) -> [GoalState] {
+        story.filter { g in
+            guard let c = g.current else { return false }
+            return c.date.map { $0 - today <= 42 } ?? false || c.pace != nil || todaySummary.quests.contains { g.isFed(by: $0.block, on: today) }
+        }
+        .sorted { ($0.urgency(today), $0.id) < ($1.urgency(today), $1.id) }.prefix(limit).map { $0 }
+    }
+    /// Steps to finish by hand that are due on `day`. Today also shows the ones that are late.
+    public func due(on day: Day) -> [(goal: GoalState, step: ChapterState)] {
+        story.flatMap { g in
+            g.chapters.filter { c in
+                guard let d = c.date, c.isByHand else { return false }
+                return d == day || day == today && !c.finished && d < today && today - d <= 30
+            }.map { (g, $0) }
+        }
+    }
 
     /// 0 to 5: how far each part of the homestead has grown.
     public func growth(_ area: Area) -> Int {
@@ -214,44 +330,127 @@ public struct Engine: Sendable {
 
     // MARK: Story
 
-    public func story() -> [(trail: Trail, chapters: [ChapterState])] {
-        trails.map { trail in
+    public func story() -> [GoalState] {
+        let evidence = journal.entries.values.compactMap { e -> Evidence? in
+            guard case .progress(let d, _, let v, let w) = e.kind, v > 0 else { return nil }
+            return Evidence(day: d, tag: w.tag, area: w.area, minutes: Double(w.minutes) * v, miles: w.miles * v)
+        }
+        let readings = journal.readings()
+        return trails.map { trail in
             var foundCurrent = false
             let states = trail.chapters.map { ch -> ChapterState in
-                var progress = 0.0, detail = "", done = journal.chapterDone(ch.id) != nil
-                if case .quests(let tags, let count, let from, let to) = ch.goal {
-                    let have = tally(tags: tags, from: from, to: to).count
-                    progress = min(1, Double(have) / Double(count))
-                    detail = "\(min(have, count)) of \(count)"
-                    if have >= count { done = true }
+                var c = measure(ch, evidence, readings[ch.id] ?? [])
+                if journal.chapterDone(ch.id) != nil { c.finished = true }
+                if c.finished { c.progress = 1 }
+                c.bossHealth = c.finished ? 0 : 1
+                if let boss = ch.boss, !c.finished {
+                    if boss.needed <= 0 { c.bossHealth = max(0.1, 1 - 0.9 * c.progress) }
+                    else {
+                        let mine = evidence.filter { $0.day >= boss.from && (boss.tags.isEmpty ? $0.area == .study : boss.tags.contains($0.tag)) }
+                        let t = boss.tags.isEmpty ? mine.reduce(0) { $0 + $1.minutes } / 60 : Double(mine.count)
+                        let need = boss.tags.isEmpty ? boss.needed / 60 : boss.needed
+                        c.bossHealth = max(0.1, 1 - 0.9 * t / need)
+                        c.detail = "\(Int(min(t, need))) of \(Int(need)) \(boss.unit)"
+                        if ch.goal == .tap { c.have = t; c.need = need; c.start = boss.from }
+                    }
                 }
-                if done { progress = 1 }
-                var health = done ? 0.0 : 1.0
-                if let boss = ch.boss, !done {
-                    let t = boss.tags.isEmpty ? tally(area: .study, from: boss.from, to: Story.far).minutes / 60
-                                              : Double(tally(tags: boss.tags, from: boss.from, to: Story.far).count)
-                    let need = boss.tags.isEmpty ? boss.needed / 60 : boss.needed
-                    health = max(0.1, 1 - 0.9 * t / need)
-                    detail = "\(Int(min(t, need))) of \(Int(need)) \(boss.unit)"
-                }
-                let date = ch.date
-                let status: ChapterState.Status = done ? .done : foundCurrent ? .ahead : .current
-                if status == .current { foundCurrent = true }
-                return ChapterState(chapter: ch, date: date, status: status, progress: progress, detail: detail,
-                                    bossHealth: health, overdue: !done && (date.map { $0 < today } ?? false))
+                c.status = c.finished ? .done : foundCurrent ? .ahead : .current
+                if c.status == .current { foundCurrent = true }
+                c.overdue = !c.finished && (c.date.map { $0 < today } ?? false)
+                pace(&c)
+                return c
             }
-            return (trail, states)
+            return GoalState(trail, states, today: today, began: began)
         }
     }
 
-    func tally(tags: [String] = [], area: Area? = nil, from: Day, to: Day) -> (count: Int, minutes: Double) {
-        var n = 0, m = 0.0
-        for e in journal.entries.values {
-            guard case .progress(let d, _, let v, let w) = e.kind, v > 0, d >= from, d <= to else { continue }
-            if let area { if w.area != area { continue } } else if !tags.contains(w.tag) { continue }
-            n += 1; m += Double(w.minutes) * v
+    struct Evidence { var day: Day, tag: String, area: Area, minutes: Double, miles: Double }
+
+    /// How far along a step is, from what was checked off or logged.
+    private func measure(_ ch: Chapter, _ all: [Evidence], _ readings: [(day: Day, value: Double)]) -> ChapterState {
+        var c = ChapterState(chapter: ch, date: ch.date, status: .ahead, progress: 0, detail: "", bossHealth: 1, overdue: false)
+        c.start = ch.start
+        func count(_ have: Double, _ need: Double) { c.have = have; c.need = need; c.progress = need > 0 ? min(1, max(0, have / need)) : 0; c.finished = have >= need - 0.000_1 }
+        switch ch.goal {
+        case .tap: break
+        case .quests(let tags, let n, let from, let to):
+            let have = all.filter { $0.day >= from && $0.day <= to && tags.contains($0.tag) }.count
+            count(Double(have), Double(n)); c.detail = "\(min(have, n)) of \(n)"
+        case .total(let m, let tags, let need, let from, let to):
+            let mine = all.filter { $0.day >= from && $0.day <= to && tags.contains($0.tag) }
+            count(m == .miles ? mine.reduce(0) { $0 + $1.miles } : mine.reduce(0) { $0 + $1.minutes } / 60, need)
+            c.unit = m.rawValue; c.detail = "\(plain(min(c.have, need))) of \(plain(need)) \(m.rawValue)"
+        case .streak(let tags, let days, let from):
+            let did = Set(all.filter { $0.day >= from && tags.contains($0.tag) }.map(\.day)), plan = blocks.filter { $0.isQuest && tags.contains($0.tag) }
+            var run = 0, best = 0, d = from
+            while d <= today {
+                if did.contains(d) { run += 1; best = max(best, run) }
+                else if d < today, !journal.usedRest(d), plan.contains(where: { $0.occurs(on: d) }) { run = 0 }
+                d = d + 1
+            }
+            count(Double(run), Double(days)); if best >= days { c.finished = true }
+            c.unit = "days"; c.detail = "\(run) of \(days) days in a row"
+        case .weeks(let tags, let per, let weeks, let from):
+            let by = Dictionary(grouping: all.filter { $0.day >= from && tags.contains($0.tag) }, by: { $0.day.weekStart }).mapValues(\.count)
+            count(Double(by.values.filter { $0 >= per }.count), Double(weeks))
+            c.unit = "weeks"; c.detail = "\(Int(c.have)) of \(weeks) good weeks"
+            c.note = "\(min(per, by[today.weekStart] ?? 0)) of \(per) this week"
+        case .amount(let start, let target, let unit, _):
+            let now = readings.last?.value ?? start, span = target - start
+            c.have = now; c.need = target; c.unit = unit; c.readings = readings.map(\.value)
+            c.progress = span == 0 ? 1 : min(1, max(0, (now - start) / span))
+            c.finished = readings.contains { span >= 0 ? $0.value >= target : $0.value <= target }
+            c.detail = span >= 0 ? "\(quantity(now, unit)) of \(quantity(target, unit))" : "\(quantity(now, unit)), aiming for \(quantity(target, unit))"
         }
-        return (n, m)
+        return c
+    }
+
+    /// Compares how far along a step is with how much of its time has passed.
+    private func pace(_ c: inout ChapterState) {
+        guard !c.finished, let end = c.date, let start = c.start, end > start, today >= start else { return }
+        var done = c.progress, left = c.need - c.have, unit = c.unit, whole = true
+        switch c.chapter.goal {
+        case .tap:
+            guard let boss = c.chapter.boss, boss.needed > 0 else { return }
+            done = min(1, c.have / max(1, c.need)); unit = boss.tags.isEmpty ? "study hours" : boss.unit; whole = !boss.tags.isEmpty
+        case .quests(_, let n, _, _): if n < 4 { return }
+        case .weeks(_, _, let n, _): if n < 3 { return }
+        case .streak(_, let days, _):
+            // A streak can't be rushed. It either still fits or it doesn't.
+            c.pace = end - today + 1 >= days - Int(c.have) ? .onTrack : .behind
+            c.advice = c.pace == .behind ? "There aren't enough days left. Move the date, or go for the longest run you can." : ""
+            return
+        case .total, .amount: left = abs(left); whole = false
+        }
+        let expected = Double(today - start) / Double(end - start)
+        c.pace = today - start < 3 ? .onTrack : done >= expected + 0.1 ? .ahead : done >= expected - 0.1 ? .onTrack : .behind
+        let weeks = Double(end - today) / 7
+        if case .weeks = c.chapter.goal { c.pace = weeks + 1 >= left ? .onTrack : .behind; return }
+        guard left > 0, end > today else { return }
+        if weeks < 1 { c.advice = "\(quantity(whole ? left.rounded(.up) : left, unit)) to go" }
+        else {
+            let per = left / weeks
+            c.advice = "About \(quantity(whole || per >= 10 ? per.rounded(.up) : (per * 10).rounded(.up) / 10, unit)) a week gets you there"
+        }
+    }
+
+    // MARK: Goals through the day and week
+
+    /// The goals a quest moves forward on `day`.
+    public func goals(for b: Block, on day: Day, in story: [GoalState]) -> [GoalState] {
+        guard b.isQuest else { return [] }
+        return story.filter { $0.isFed(by: b, on: day) }
+    }
+    /// How many of the week's quests move a goal forward, and how many are done.
+    public func week(of day: Day, for goal: GoalState) -> (done: Int, planned: Int) {
+        var done = 0, planned = 0
+        for i in 0..<7 {
+            let d = day.weekStart + i
+            for b in blocks where b.isQuest && b.occurs(on: d) && goal.isFed(by: b, on: d) {
+                planned += 1; if journal.progress(d, b.id)?.value ?? 0 > 0 { done += 1 }
+            }
+        }
+        return (done, planned)
     }
 
     /// Milestones for the calendar.
@@ -323,7 +522,8 @@ public struct Engine: Sendable {
             for b in bounties(weekOf: w) where b.done { xp += Bounty.xp; coins += Bounty.coins; finished.insert("bounty.\(w.n).\(b.id)") }
             w = w + 7
         }
-        for t in story() { for c in t.chapters where c.status == .done { xp += c.chapter.xp; coins += c.chapter.coins; finished.insert(c.id) } }
+        g.story = story()
+        for t in g.story { for c in t.chapters where c.status == .done { xp += c.chapter.xp; coins += c.chapter.coins; finished.insert(c.id) } }
         for e in journal.entries.values {
             if case .award(let id, _, let x, let c) = e.kind, !finished.contains(id) { xp += x; coins += c }
         }

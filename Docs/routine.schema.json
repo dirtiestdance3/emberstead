@@ -354,8 +354,123 @@
                     "to": {
                       "type": "string",
                       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "miles": {
+                      "type": "number",
+                      "minimum": 0.1,
+                      "maximum": 100000
+                    },
+                    "hours": {
+                      "type": "number",
+                      "minimum": 0.1,
+                      "maximum": 100000
+                    },
+                    "daysInARow": {
+                      "type": "integer",
+                      "minimum": 2,
+                      "maximum": 3650
+                    },
+                    "timesPerWeek": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 50
+                    },
+                    "weeks": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 520
                     }
-                  }
+                  },
+                  "dependentRequired": {
+                    "timesPerWeek": [
+                      "weeks"
+                    ],
+                    "weeks": [
+                      "timesPerWeek"
+                    ]
+                  },
+                  "allOf": [
+                    {
+                      "not": {
+                        "required": [
+                          "times",
+                          "miles"
+                        ]
+                      }
+                    },
+                    {
+                      "not": {
+                        "required": [
+                          "times",
+                          "hours"
+                        ]
+                      }
+                    },
+                    {
+                      "not": {
+                        "required": [
+                          "times",
+                          "daysInARow"
+                        ]
+                      }
+                    },
+                    {
+                      "not": {
+                        "required": [
+                          "times",
+                          "timesPerWeek"
+                        ]
+                      }
+                    },
+                    {
+                      "not": {
+                        "required": [
+                          "miles",
+                          "hours"
+                        ]
+                      }
+                    },
+                    {
+                      "not": {
+                        "required": [
+                          "miles",
+                          "daysInARow"
+                        ]
+                      }
+                    },
+                    {
+                      "not": {
+                        "required": [
+                          "miles",
+                          "timesPerWeek"
+                        ]
+                      }
+                    },
+                    {
+                      "not": {
+                        "required": [
+                          "hours",
+                          "daysInARow"
+                        ]
+                      }
+                    },
+                    {
+                      "not": {
+                        "required": [
+                          "hours",
+                          "timesPerWeek"
+                        ]
+                      }
+                    },
+                    {
+                      "not": {
+                        "required": [
+                          "daysInARow",
+                          "timesPerWeek"
+                        ]
+                      }
+                    }
+                  ]
                 },
                 "done": {
                   "type": "boolean"
@@ -410,27 +525,83 @@
                       "type": "string"
                     }
                   },
-                  "oneOf": [
-                    {
-                      "required": [
-                        "studyHours"
-                      ]
+                  "not": {
+                    "required": [
+                      "studyHours",
+                      "tags"
+                    ]
+                  },
+                  "dependentRequired": {
+                    "times": [
+                      "tags"
+                    ]
+                  }
+                },
+                "amount": {
+                  "type": "object",
+                  "required": [
+                    "target"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "start": {
+                      "type": "number"
                     },
-                    {
-                      "required": [
-                        "tags"
-                      ]
+                    "target": {
+                      "type": "number"
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "now": {
+                      "type": "number"
+                    },
+                    "from": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                     }
+                  }
+                },
+                "effort": {
+                  "enum": [
+                    "easy",
+                    "medium",
+                    "hard",
+                    "epic"
                   ]
                 }
               },
-              "not": {
-                "required": [
-                  "finish",
-                  "done"
-                ]
-              }
+              "allOf": [
+                {
+                  "not": {
+                    "required": [
+                      "finish",
+                      "done"
+                    ]
+                  }
+                },
+                {
+                  "not": {
+                    "required": [
+                      "finish",
+                      "amount"
+                    ]
+                  }
+                },
+                {
+                  "not": {
+                    "required": [
+                      "amount",
+                      "done"
+                    ]
+                  }
+                }
+              ]
             }
+          },
+          "starts": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
           }
         }
       }

@@ -30,6 +30,8 @@ public struct Entry: Codable, Hashable, Identifiable, Sendable {
         case began(Day)
         case routine(RoutineInfo)
         case trail(Trail, deleted: Bool)
+        /// Where a number goal stands: the reading for that day.
+        case log(step: String, day: Day, value: Double)
         /// XP kept from a finished chapter that has since left the routine.
         case award(id: String, title: String, xp: Int, coins: Int)
     }
@@ -58,6 +60,7 @@ public struct Entry: Codable, Hashable, Identifiable, Sendable {
         case .began: "began"
         case .routine: "routine"
         case .trail(let t, _): "t|\(t.id)"
+        case .log(let step, let d, _): "l|\(step)|\(d.n)"
         case .award(let id, _, _, _): "a|\(id)"
         }
     }
@@ -132,6 +135,12 @@ public struct Journal: Codable, Hashable, Sendable {
     }
     /// When the chapter's date was last moved on its own.
     func chapterDateMoved(_ id: String) -> Int64? { entries["cd|\(id)"]?.at }
+    /// Every logged number by step, oldest first.
+    public func readings() -> [String: [(day: Day, value: Double)]] {
+        var out: [String: [(day: Day, value: Double)]] = [:]
+        for e in entries.values { if case .log(let s, let d, let v) = e.kind { out[s, default: []].append((d, v)) } }
+        return out.mapValues { $0.sorted { $0.day < $1.day } }
+    }
     public var routine: RoutineInfo {
         if let e = entries["routine"], case .routine(let r) = e.kind { return r }
         return RoutineInfo()

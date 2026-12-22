@@ -1,0 +1,61 @@
+{
+  "format": "emberstead-routine",
+  "version": 1,
+  "name": "Goals of every size",
+  "items": [
+    { "id": "gym", "title": "Gym", "area": "training", "days": ["mon", "wed", "fri"], "time": "17:30", "ends": "18:30", "effort": "hard", "minutes": 60, "keepsStreak": true, "tag": "gym" },
+    { "id": "run", "title": "Easy run: 3 mi", "area": "training", "days": ["tue", "sat"], "time": "07:00", "ends": "07:40", "effort": "hard", "miles": 3, "minutes": 40, "keepsStreak": true, "tag": "run" },
+    { "id": "journal", "title": "Journal", "area": "rest", "days": "every day", "time": "21:30", "ends": "21:40", "tag": "journal" },
+    { "id": "spanish", "title": "Spanish practice", "area": "study", "days": "weekdays", "time": "12:15", "ends": "12:45", "effort": "medium", "minutes": 30, "keepsStreak": true, "tag": "spanish" },
+    { "id": "read", "title": "Read 20 pages", "area": "play", "days": "every day", "time": "21:00", "ends": "21:30", "tag": "read" },
+    { "id": "dinner", "title": "Cook at home", "area": "meals", "days": "every day", "time": "18:45", "ends": "19:30", "effort": "medium", "tag": "cook" }
+  ],
+  "goals": [
+    {
+      "id": "apply", "title": "Send the application", "subtitle": "One good evening", "area": "career", "starts": "2027-01-04",
+      "steps": [ { "id": "apply.send", "title": "Send it", "summary": "Proofread once, then let it go.", "date": "2027-01-15", "effort": "easy", "done": false } ]
+    },
+    {
+      "id": "journal30", "title": "30 days of journaling", "subtitle": "A page is plenty", "area": "rest",
+      "steps": [ { "id": "journal30.run", "title": "30 in a row", "summary": "One page before bed.", "date": "2027-02-05", "finish": { "tags": ["journal"], "daysInARow": 30, "from": "2027-01-04" } } ]
+    },
+    {
+      "id": "gym8", "title": "Gym regular", "subtitle": "Make it who you are", "area": "training",
+      "steps": [ { "id": "gym8.weeks", "title": "8 good weeks", "summary": "Three visits makes a good week.", "date": "2027-03-14", "finish": { "tags": ["gym"], "timesPerWeek": 3, "weeks": 8, "from": "2027-01-04" } } ]
+    },
+    {
+      "id": "save", "title": "Emergency fund", "subtitle": "Sleep better", "area": "chores",
+      "steps": [ { "id": "save.all", "title": "Save $2,000", "summary": "Log the balance whenever it changes.", "date": "2027-06-30", "effort": "hard", "amount": { "start": 0, "target": 2000, "unit": "$", "now": 0, "from": "2027-01-04" }, "boss": { "name": "The Rainy Day", "taunt": "It only comes when the jar is empty.", "art": "cloud", "from": "2027-01-04" } } ]
+    },
+    {
+      "id": "weight", "title": "Down to 185", "subtitle": "Slow and steady", "area": "training",
+      "steps": [ { "id": "weight.all", "title": "185 lb", "summary": "Weigh in on Sundays.", "date": "2027-05-31", "effort": "hard", "amount": { "start": 200, "target": 185, "unit": "lb", "now": 200, "from": "2027-01-04" } } ]
+    },
+    {
+      "id": "spanish", "title": "Speak Spanish", "subtitle": "For the trip in the fall", "area": "study", "starts": "2027-01-04",
+      "steps": [
+        { "id": "spanish.start", "title": "First words", "summary": "Fifteen practice sessions.", "date": "2027-02-01", "effort": "easy", "finish": { "tags": ["spanish"], "times": 15, "from": "2027-01-04" } },
+        { "id": "spanish.hours", "title": "Fifty hours", "summary": "Fifty hours of practice.", "date": "2027-07-31", "effort": "hard", "finish": { "tags": ["spanish"], "hours": 50, "from": "2027-01-04" } },
+        { "id": "spanish.trip", "title": "Order dinner", "summary": "The whole meal, no English.", "date": "2027-10-10", "done": false, "boss": { "name": "The Menu", "taunt": "It has no pictures.", "art": "keeper", "from": "2027-01-04" } }
+      ]
+    },
+    {
+      "id": "miles", "title": "500-mile year", "subtitle": "One run at a time", "area": "training",
+      "steps": [ { "id": "miles.500", "title": "500 miles", "summary": "Every run counts.", "date": "2027-12-31", "effort": "epic", "finish": { "tags": ["run"], "miles": 500, "from": "2027-01-04" } } ]
+    },
+    {
+      "id": "degree", "title": "Finish the degree", "subtitle": "One term at a time", "area": "study", "starts": "2027-01-04",
+      "steps": [
+        { "id": "degree.1", "title": "Spring term", "summary": "Three courses.", "date": "2027-05-20", "done": false },
+        { "id": "degree.2", "title": "Fall term", "summary": "Four courses.", "date": "2027-12-15", "done": false },
+        { "id": "degree.3", "title": "Internship", "summary": "Get into the field.", "date": "2028-08-15", "effort": "hard", "done": false },
+        { "id": "degree.4", "title": "Graduation", "summary": "Walk the stage.", "date": "2029-05-15", "done": false, "boss": { "name": "The Final Year", "taunt": "It counts on you stopping.", "art": "watcher", "from": "2027-01-04" } }
+      ]
+    },
+    {
+      "id": "books", "title": "Read more", "subtitle": "No rush", "area": "play",
+      "steps": [ { "id": "books.12", "title": "12 books", "summary": "Any kind.", "amount": { "start": 0, "target": 12, "unit": "books", "now": 0, "from": "2027-01-04" } } ]
+    }
+  ],
+  "rewards": [ { "id": "movie", "title": "Movie night", "coins": 300 } ]
+}
