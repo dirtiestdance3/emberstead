@@ -33,7 +33,7 @@ struct HomesteadView: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle("What's growing")
             ForEach([(Area.training, "The field"), (.study, "The Signal Tower"), (.food, "The coop"), (.home, "The yard"), (.career, "The gate"), (.rest, "Sky and pond"), (.social, "The picnic spot")], id: \.0) { a, name in
-                let xp = game.state.areaXP[a] ?? 0, level = game.state.growth(a), goals = [60, 250, 700, 1500, 3000], low = level == 0 ? 0 : goals[level - 1]
+                let xp = game.state.areaXP[a] ?? 0, level = game.state.growth(a), goals = GameState.stages(a), low = level == 0 ? 0 : goals[level - 1]
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         IconView(Icon(a), size: 22); Text(name).pixel(17, bold: true); Text(a.title).pixel(15, Theme.soft); Spacer(minLength: 4)
@@ -42,7 +42,8 @@ struct HomesteadView: View {
                     PixelBar(value: level == 5 ? 1 : Double(xp - low) / Double(goals[level] - low), fill: Theme.color(a), height: 12)
                 }
             }
-            Text(game.state.cabin == 0 ? "The cabin goes up at level 4." : game.state.cabin == 1 ? "A bigger cabin comes at level 9." : game.state.cabin == 2 ? "Stone walls come at level 16." : "The cabin is as grand as it gets.").pixel(16, Theme.soft)
+            let up = GameState.cabinLevels
+            Text(["The cabin goes up at level \(up[0]).", "A bigger cabin comes at level \(up[1]).", "Stone walls come at level \(up[2]).", "The cabin is as grand as it gets."][game.state.cabin]).pixel(16, Theme.soft)
             if game.state.wilt > 0 { Text("Some crops are drooping. One minimum day perks them up.").pixel(16, Theme.accent) }
         }
         .framed()

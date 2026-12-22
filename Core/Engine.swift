@@ -106,9 +106,17 @@ public struct GameState: Sendable {
     /// 0 to 5: how far each part of the homestead has grown.
     public func growth(_ area: Area) -> Int {
         let xp = areaXP[area] ?? 0
-        return [60, 250, 700, 1500, 3000].filter { xp >= $0 }.count
+        return GameState.stages(area).filter { xp >= $0 }.count
     }
-    public var cabin: Int { level.number < 4 ? 0 : level.number < 9 ? 1 : level.number < 16 ? 2 : 3 }
+    /// XP for each stage, set against what the plan earns in a steady year. The first
+    /// stage shows up within days and the last one takes about seven months.
+    public static func stages(_ area: Area) -> [Int] {
+        let year = switch area { case .training: 27000; case .study: 18000; case .home: 11000; case .rest: 5000; case .food: 3600; case .career: 2400; default: 2000 }
+        return [4, 30, 100, 280, 600].map { year * $0 / 1000 }
+    }
+    /// Levels where the tent becomes a cabin, the cabin grows, and it turns to stone.
+    public static let cabinLevels = [4, 20, 41]
+    public var cabin: Int { GameState.cabinLevels.filter { level.number >= $0 }.count }
 }
 
 public struct Engine: Sendable {
