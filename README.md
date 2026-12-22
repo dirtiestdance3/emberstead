@@ -25,6 +25,18 @@ With a free Apple account the iPhone app stops opening after 7 days. Press Run a
 
 Each device writes only its own file there and reads the others, so nothing gets overwritten. Changes arrive when iCloud delivers them, usually within a minute, and the app checks whenever you open it and once a minute while it is open.
 
+## Goals
+
+Tap *New goal* on Today or Trails, or add one to the routine file. A goal can be:
+
+- **One thing to finish**, like sending an application
+- **A number to reach**, like savings, weight or books, that you log as it changes
+- **A habit**, as days in a row or good weeks
+- **Something that adds up**, like miles or hours, counted from your quests
+- **A long journey** in steps, with dates years away if you like
+
+Steps that are due appear on the day itself. The week shows what you're doing for each goal, the month shows milestones and everything under way, and the year shows every goal from start to finish. [Nine example goals](Docs/Example%20Goals.json).
+
 ## The routine file
 
 Your whole routine lives in one readable file, `Emberstead Routine.json`, in the sync folder. Change the file and the app follows within seconds. Change something in the app and the file follows.

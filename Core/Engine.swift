@@ -376,7 +376,7 @@ public struct Engine: Sendable {
         case .tap: break
         case .quests(let tags, let n, let from, let to):
             let have = all.filter { $0.day >= from && $0.day <= to && tags.contains($0.tag) }.count
-            count(Double(have), Double(n)); c.detail = "\(min(have, n)) of \(n)"
+            count(Double(have), Double(n)); c.detail = n == 1 ? "" : "\(min(have, n)) of \(n)"
         case .total(let m, let tags, let need, let from, let to):
             let mine = all.filter { $0.day >= from && $0.day <= to && tags.contains($0.tag) }
             count(m == .miles ? mine.reduce(0) { $0 + $1.miles } : mine.reduce(0) { $0 + $1.minutes } / 60, need)
@@ -423,7 +423,7 @@ public struct Engine: Sendable {
             return
         case .total, .amount: left = abs(left); whole = false
         }
-        let expected = Double(today - start) / Double(end - start)
+        let expected = min(1, Double(today - start) / Double(end - start))
         c.pace = today - start < 3 ? .onTrack : done >= expected + 0.1 ? .ahead : done >= expected - 0.1 ? .onTrack : .behind
         let weeks = Double(end - today) / 7
         if case .weeks = c.chapter.goal { c.pace = weeks + 1 >= left ? .onTrack : .behind; return }
