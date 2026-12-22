@@ -27,7 +27,7 @@ Each device writes only its own file there and reads the others, so nothing gets
 
 ## Goals
 
-Tap *New goal* on Today or Trails, or add one to the routine file. A goal can be:
+Tap *New goal* and say it in your own words: "Save $2,000 by June 30", "Journal every day for 30 days". Emberstead fills in the rest as a SMART goal (specific, measurable, achievable, relevant, time-bound), and any part can be changed with a tap. The **+** on Today works the same way for quests: "Gym mon wed fri at 5:30pm". A goal can be:
 
 - **One thing to finish**, like sending an application
 - **A number to reach**, like savings, weight or books, that you log as it changes
@@ -35,7 +35,25 @@ Tap *New goal* on Today or Trails, or add one to the routine file. A goal can be
 - **Something that adds up**, like miles or hours, counted from your quests
 - **A long journey** in steps, with dates years away if you like
 
+Pick an icon, one of nine lands for its trail and one of four paths. Everything is sized easy, medium or hard, and XP and coins follow from that.
+
 Steps that are due appear on the day itself. The week shows what you're doing for each goal, the month shows milestones and everything under way, and the year shows every goal from start to finish. [Nine example goals](Docs/Example%20Goals.json).
+
+## The cottage
+
+Every finished quest gives one energy to spend on the Homestead page. Tap your patch to plant and water, the pond to fish, the coop to feed the hens, the yard to stoke the fire, or your coach for this week's wish. The book keeps everything you've grown and caught. It pays a few coins, never as much as quests do.
+
+The cottage also has health. A kept day adds 20 to 40, a missed one takes 10 to 35, and goal steps that run late hold it back. As it drops, the color drains out of the app, crops wilt, crows and rain move in, the fire goes out and the music slows. A few good days bring it all back. Levels and coins are never lost, and rest days don't count against you. The rules are in `Core/Cottage.swift`.
+
+After your first goal, your coach walks you round the app. *Show me around again* is under Coach, Settings.
+
+## Practice run
+
+*See how it plays out* on Trails starts a practice run on a copy of your homestead. Play days forward one at a time, a week at a time or all the way, and change goals as you go. Your real homestead isn't touched.
+
+## Music
+
+Three original 8-bit pieces, written as notes in `Core/Chiptune.swift` and played by a small synthesizer: a calm one for the opening and setting things up, a brighter one for everything else, and a low one for when the cottage has been let go. The note button turns it off, and on iPhone the silent switch does too.
 
 ## The routine file
 
@@ -44,6 +62,7 @@ Your whole routine lives in one readable file, `Emberstead Routine.json`, in the
 - `Emberstead Routine Guide.md`, saved next to it, explains every field with examples.
 - If a change can't be read, `Emberstead Routine Problems.txt` appears with line numbers, and the last good routine stays active.
 - `Earlier Routines` keeps the last 30 versions.
+- New here? Give [AGENT.md](AGENT.md) to an AI assistant. It interviews you and writes the file for you.
 - To switch routines, use *Load a routine* under Coach, Settings, or replace the contents of the file. [A different example to try](Docs/Example%20Routine.json).
 
 For tools that understand JSON Schema, there is [Docs/routine.schema.json](Docs/routine.schema.json).
@@ -69,4 +88,4 @@ For tools that understand JSON Schema, there is [Docs/routine.schema.json](Docs/
 
 The starting plan lives in `Core/Plan.swift`, and the journal lays every later change over it. `Core/Routine.swift` turns that into the routine file and back, and `Core/RoutineSync.swift` decides which side changed.
 
-To open the app on sample progress without touching your save, add launch arguments: `-demo 24 -demoTime 1105 -tab calendar -view Month`.
+To open the app on sample progress without touching your save, add launch arguments: `-demo 24 -demoTime 1105 -tab calendar -view Month`. Add `-intro 1` to see the opening, `-practice 1` for a practice run, `-routine <file>` to play a different routine, `-demoMissed 3` to see a neglected cottage, or `-tour 5` for a stop on the tour. `-demo new` is a first launch that saves nothing.

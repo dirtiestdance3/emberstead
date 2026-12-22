@@ -6,13 +6,18 @@ public struct HomesteadLook: Hashable, Sendable {
     public var light: Light
     public var cabin = 0
     public var growth: [Area: Int] = [:]
+    /// 0 bright, 1 drooping, 2 fading, 3 cold.
     public var wilt = 0
     public var streak = 0
+    /// Your own patch at the bottom of the field.
+    public struct Plot: Hashable, Sendable { public var crop: String, stage: Int, wet: Bool; public init(crop: String, stage: Int, wet: Bool) { self.crop = crop; self.stage = stage; self.wet = wet } }
+    public var plots: [Plot?] = Array(repeating: nil, count: Cottage.plotCount)
     public var decorations: Set<String> = []
     public init(season: Season, light: Light) { self.season = season; self.light = light }
     public init(_ g: GameState, minute: Int) {
         season = Season(g.today); light = Light(minute: minute, season: season)
-        cabin = g.cabin; wilt = g.wilt; streak = g.streak
+        cabin = g.cabin; wilt = g.gloom; streak = g.streak
+        plots = g.cottage.plots.map { p in p.map { Plot(crop: $0.crop.id, stage: $0.stage, wet: $0.wateredToday) } }
         for a in Area.earning { growth[a] = g.growth(a) }
         decorations = Set(g.profile.decorations)
     }
@@ -36,8 +41,20 @@ public struct Homestead: Sendable {
         self.look = look
         var p = Painter(look)
         p.paint()
+        // In a cold cottage nobody has lit the lamps. Only the coals are left.
+        glows = look.wilt == 3 ? p.glows.suffix(0) + [(73, 172, 9)] : p.glows
+        if look.wilt > 0 { Homestead.drain(&p.c, look.wilt) }
         base = p.c
-        glows = p.glows
+    }
+
+    /// Lets the color run out: paler, darker and bluer with each step down.
+    static func drain(_ c: inout PixelCanvas, _ gloom: Int) {
+        let keep = [256, 178, 96, 30][gloom], light = [256, 244, 212, 176][gloom], cold = [0, 14, 38, 58][gloom]
+        for i in c.px.indices where c.px[i] >> 24 != 0 {
+            let (r, g, b) = PixelCanvas.unpack(c.px[i]), gray = (r * 77 + g * 150 + b * 29) / 256
+            func ch(_ v: Int, _ to: Int) -> Int { let s = (gray * (256 - keep) + v * keep) / 256 * light / 256; return (s * (256 - cold) + to * cold) / 256 }
+            c.px[i] = PixelCanvas.pack(ch(r, 74), ch(g, 84), ch(b, 108))
+        }
     }
 
     /// `t` counts animation steps, about four a second.
@@ -46,7 +63,7 @@ public struct Homestead: Sendable {
         let s = look
         // Chimney or campfire smoke
         let smoke = s.cabin == 0 ? (72, 160) : s.cabin == 1 ? (117, 92) : (119, 80)
-        for k in 0..<4 {
+        for k in 0..<4 where s.wilt < 3 {
             let age = (t + k * 4) % 16
             let x = smoke.0 + (age / 3) + (k % 2), y = smoke.1 - age * 2
             let r = 1 + age / 5
@@ -54,10 +71,14 @@ public struct Homestead: Sendable {
         }
         // Campfire: taller with a longer streak, embers when things have slipped
         let flame = s.wilt >= 2 ? 1 : min(5, 2 + s.streak / 5)
-        for i in -2...2 {
+        if s.wilt == 3 {
+            // Coals and a thread of smoke
+            for (k, x) in [70, 73, 76].enumerated() where (t / 2 + k) % 3 != 0 { c.dot(x, 174 - k % 2, 0xC2502E) }
+            for k in 0..<10 { let y = 171 - k * 3 - t % 3; c.dot(73 + (k + t / 3) % 3 - 1, y, mix(0x8A8D98, 0x5E6270, Double(k) / 10)) }
+        } else { for i in -2...2 {
             let top = max(1, flame + (t + i * 3) % 3 - abs(i))
             for j in 0..<top { c.dot(73 + i, 174 - j, j == 0 ? 0xFFE58A : j < top - 1 ? 0xF6A13A : 0xE0562E) }
-        }
+        } }
         // Water shimmer
         let icy = s.season == .winter
         for k in 0..<7 {
@@ -68,7 +89,7 @@ public struct Homestead: Sendable {
             }
         }
         // Chickens
-        if s.level(.food) >= 1 {
+        if s.level(.food) >= 1, s.wilt < 3 {
             for k in 0..<min(4, s.level(.food) + 1) {
                 let step = (t / 6 + k * 5) % 12
                 let x = 150 + (k * 9) % 26 + (step < 6 ? step : 12 - step), y = 168 + (k * 5) % 11
@@ -76,15 +97,27 @@ public struct Homestead: Sendable {
             }
         }
         if s.decorations.contains("cat") { Painter.cat(&c, 118, 146, tail: t / 3 % 2) }
+        // Crows move in when nobody's about.
+        if s.wilt >= 2 {
+            for (k, p) in [(22, 208), (58, 222), (166, 176), (120, 108), (40, 196)].prefix(s.wilt == 3 ? 5 : 3).enumerated() {
+                let hop = (t / 5 + k * 4) % 9 == 0
+                Painter.crow(&c, p.0 + (t / 9 + k) % 3 * 2, p.1 - (hop ? 2 : 0), pecking: (t / 3 + k * 2) % 6 < 2, flip: k % 2 == 1)
+            }
+        }
         if let coach { c.blit(Villager.draw(coach, frame: t / 2, cheer: cheer && t / 2 % 2 == 0, blink: t % 17 == 0), 80, 130) }
         if let player { c.blit(Villager.draw(player, frame: t / 2 + 1, cheer: cheer && t / 2 % 2 == 1, blink: t % 19 == 7), 48, 133) }
 
         tint(&c, t)
 
         // Weather and drifting things, drawn after the light so they stay bright
+        if s.wilt >= 2, s.season != .winter {
+            // Rain in place of petals, leaves and fireflies
+            for k in 0..<(s.wilt == 3 ? 90 : 55) { let y = (k * k * 37 + k * 71 + t * (11 + k % 4)) % 288, x = (k * k * 23 + k * 47 + 9_600_000 - t * 3) % 192; c.dot(x, y, 0x9FB0C8); c.dot(x, y + 1, 0x8598B4); c.dot(x - 1, y + 2, 0x8598B4) }
+            return c
+        }
         switch s.season {
         case .winter:
-            for k in 0..<70 { let sp = 1 + k % 2; c.dot((k * 53 + (t * sp) / 3 + (t / 4 + k) % 3) % 192, (k * 37 + t * sp) % 288, s.light == .night ? 0xB9C6E8 : 0xFFFFFF) }
+            for k in 0..<(70 + s.wilt * 25) { let sp = 1 + k % 2; c.dot((k * 53 + (t * sp) / 3 + (t / 4 + k) % 3) % 192, (k * 37 + t * sp) % 288, s.light == .night ? 0xB9C6E8 : 0xFFFFFF) }
         case .autumn:
             for k in 0..<16 { let x = (k * 41 + t) % 192, y = (k * 67 + t * 2) % 288; c.rect(x, y, 2, 1, [0xD9552F, 0xF2B33D, 0xA8412F][k % 3]) }
         case .spring:
@@ -155,16 +188,19 @@ struct Painter {
 
     // MARK: Backdrop
 
-    mutating func sky() {
-        let stops: [RGB]
+    /// Sky colors from the top down to the horizon.
+    static func sky(_ s: HomesteadLook) -> [RGB] {
         switch (s.light, s.season) {
-        case (.night, _): stops = [0x2A3566, 0x35457A, 0x46598F, 0x5E70A2]
-        case (.dawn, _): stops = [0x9FB6D8, 0xE8C6C4, 0xF9D3A6, 0xFCE3B0]
-        case (.dusk, _): stops = [0x9C7FA8, 0xE79A7C, 0xF8B765, 0xFCD989]
-        case (.day, .winter): stops = [0x9CC3E0, 0xB4D3E8, 0xCFE4F0, 0xE6F1F5]
-        case (.day, .autumn): stops = [0x8FC0DC, 0xB5D6DE, 0xE3E3C8, 0xF9E2AE]
-        default: stops = [0x6FB4E3, 0x8FC8EA, 0xB4DDF0, 0xDCF0F2]
+        case (.night, _): [0x2A3566, 0x35457A, 0x46598F, 0x5E70A2]
+        case (.dawn, _): [0x9FB6D8, 0xE8C6C4, 0xF9D3A6, 0xFCE3B0]
+        case (.dusk, _): [0x9C7FA8, 0xE79A7C, 0xF8B765, 0xFCD989]
+        case (.day, .winter): [0x9CC3E0, 0xB4D3E8, 0xCFE4F0, 0xE6F1F5]
+        case (.day, .autumn): [0x8FC0DC, 0xB5D6DE, 0xE3E3C8, 0xF9E2AE]
+        default: [0x6FB4E3, 0x8FC8EA, 0xB4DDF0, 0xDCF0F2]
         }
+    }
+    mutating func sky() {
+        let stops = Painter.sky(s).map { mix($0, s.light == .night ? 0x232838 : 0x8C93A2, [0, 0.2, 0.62, 0.8][s.wilt]) }
         for y in 0..<horizon {
             let f = Double(y) / Double(horizon) * Double(stops.count - 1)
             for x in 0..<c.w {
@@ -174,7 +210,13 @@ struct Painter {
                 let i = min(stops.count - 2, Int(q)); c.dot(x, y, mix(stops[i], stops[i + 1], min(1, q - Double(i))))
             }
         }
-        if s.light == .night {
+        if s.wilt >= 2 {
+            // Low cloud from side to side: no sun, no stars.
+            let a: RGB = s.light == .night ? 0x343A4E : 0x9AA0AE, b: RGB = s.light == .night ? 0x282D3E : 0x7C8292
+            for (cx, cy, k) in [(18, 12, 1.7), (66, 20, 1.5), (118, 10, 1.9), (170, 22, 1.6), (40, 40, 1.1), (146, 46, 1.2), (94, 44, 0.9)] {
+                c.oval(Double(cx), Double(cy) + 4, 19 * k, 6 * k, b); c.oval(Double(cx), Double(cy), 18 * k, 5.4 * k, a); c.oval(Double(cx) - 7 * k, Double(cy) - 4 * k, 8 * k, 5 * k, a); c.oval(Double(cx) + 6 * k, Double(cy) - 5 * k, 9 * k, 6 * k, a)
+            }
+        } else if s.light == .night {
             var r = Dice(7)
             for _ in 0..<(40 + 8 * s.level(.rest)) { let x = r.int(192), y = r.int(82); c.dot(x, y, r.int(4) == 0 ? 0xFFF3B8 : 0xC9D3F2) }
             c.oval(152, 66, 7, 7, 0xF7EFCB); c.oval(155, 64, 6, 6, mix(0x35457A, 0x46598F, 0.4))
@@ -248,6 +290,10 @@ struct Painter {
     // MARK: Trees
 
     func leaves(_ i: Int) -> Homestead.Leaves {
+        let l = fresh(i), f = [0, 0.15, 0.6, 0.8][s.wilt], dry: RGB = 0x8A6E46
+        return s.season == .winter ? l : .init(dark: mix(l.dark, 0x5A4632, f), mid: mix(l.mid, dry, f), light: mix(l.light, dry, f), top: mix(l.top, 0xA88A5C, f))
+    }
+    private func fresh(_ i: Int) -> Homestead.Leaves {
         switch s.season {
         case .winter: .init(dark: 0x2F5A55, mid: 0x447769, light: 0x5F947E, top: 0xF4F9FC)
         case .autumn: [.init(dark: 0xA63F26, mid: 0xD9662B, light: 0xF08F3A, top: 0xFFC05C), .init(dark: 0xB56A1E, mid: 0xE0982F, light: 0xF6BD4B, top: 0xFFE08A),
@@ -280,11 +326,13 @@ struct Painter {
         c.rect(x - 2, y - rad, 4, rad, 0x7A4B30); c.rect(x + 1, y - rad, 1, rad, 0x55321F); c.dot(x - 3, y - 1, 0x7A4B30); c.dot(x + 2, y - 1, 0x55321F)
         let cy = y - rad - rad * 3 / 4
         var r = Dice(x * 31 + y * 7 + kind)
-        if s.season == .winter {
+        if s.season == .winter || s.wilt == 3 {
+            // Bare branches: snow on them in winter, nothing at all in a cold cottage.
+            let snow: RGB = s.season == .winter ? 0xF4F9FC : 0x4E382C
             for i in 0..<11 {
                 let a = Double(i) / 10 * .pi, L = Double(rad) * (0.8 + r.unit() * 0.45)
                 let ex = x + Int(cos(a) * L), ey = y - rad - Int(sin(a) * L * 1.2)
-                c.line(x, y - rad + 2, ex, ey, 0x6B4632); c.line(x, y - rad + 1, ex, ey - 1, 0xF4F9FC)
+                c.line(x, y - rad + 2, ex, ey, 0x6B4632); c.line(x, y - rad + 1, ex, ey - 1, snow)
                 let mx = (x + ex) / 2, my = (y - rad + ey) / 2
                 c.line(mx, my, mx + r.int(9) - 4, my - 5 - r.int(4), 0x6B4632)
             }
@@ -311,12 +359,12 @@ struct Painter {
     }
     mutating func trees() {
         if s.season == .winter {
-            for (x, y, h) in [(10, 142, 40), (186, 138, 36), (4, 170, 34), (30, 134, 30), (188, 276, 40), (8, 284, 36)] { pine(x, y, h) }
+            for (x, y, h) in [(10, 142, 40), (186, 138, 36), (4, 170, 34), (30, 134, 30), (188, 276, 40), (0, 287, 16)] { pine(x, y, h) }
         } else {
-            for (x, y, r, k) in [(10, 144, 17, 0), (34, 134, 13, 1), (187, 140, 15, 2), (2, 176, 14, 2), (190, 276, 17, 0), (4, 286, 15, 3)] { tree(x, y, r, k) }
+            for (x, y, r, k) in [(10, 144, 17, 0), (34, 134, 13, 1), (187, 140, 15, 2), (2, 176, 14, 2), (190, 276, 17, 0)] { tree(x, y, r, k) }
         }
         tree(178, 286, 13, 1)
-        for (x, y, k) in [(24, 283, 1), (184, 196, 0), (40, 144, 3), (160, 284, 2)] { bush(x, y, k) }
+        for (x, y, k) in [(24, 283, 1), (184, 196, 0), (40, 144, 3), (160, 284, 2), (5, 284, 3)] { bush(x, y, k) }
     }
 
     // MARK: Buildings
@@ -358,7 +406,7 @@ struct Painter {
         c.rect(x - 6, y + 4, w + 13, 1, Villager.ink)
         c.rect(x, y + 5, w, 2, wall.1)
         // Attic window, door, windows
-        let mid = x + w / 2, glass: RGB = s.light == .day ? 0x8FC4DC : 0xFFD977
+        let mid = x + w / 2, glass: RGB = s.wilt == 3 ? 0x2C3040 : s.light == .day ? 0x8FC4DC : 0xFFD977
         c.rect(mid - 5, y - 11, 10, 9, 0x5B3626); c.rect(mid - 4, y - 10, 8, 7, glass); c.rect(mid, y - 10, 1, 7, 0x5B3626); c.rect(mid - 4, y - 7, 8, 1, 0x5B3626)
         c.rect(mid - 6, base - 18, 12, 18, 0x5B3626); c.rect(mid - 5, base - 17, 10, 17, tier == 1 ? 0x7F4A2C : 0x2F7A68); c.rect(mid - 3, base - 15, 6, 5, glass); c.dot(mid + 3, base - 8, 0xF2B33D); c.rect(mid + 4, base - 17, 1, 17, tier == 1 ? 0x5F3520 : 0x205A4E)
         for wx in [x + 6, x + w - 16] {
@@ -377,6 +425,12 @@ struct Painter {
             c.rect(x - 2, base - 7, mid - x - 7, 1, 0xC98D58); c.rect(mid + 9, base - 7, x + w - mid - 7, 1, 0xC98D58)
         }
         c.rect(mid - 7, base + (tier >= 2 ? 4 : 0), 14, 3, 0xA99C8E); c.rect(mid - 7, base + (tier >= 2 ? 6 : 2), 14, 1, 0x7D726B)
+        if s.wilt >= 2 {
+            // Loose shingles, a boarded window and cobwebs
+            for (dx, dy) in [(-9, 3), (6, 9), (-14, 14), (12, 16)].prefix(s.wilt == 3 ? 4 : 2) { c.rect(mid + dx, y - rh + 8 + dy, 4, 2, 0x2A1C22); c.rect(mid + dx + 1, y - rh + 10 + dy, 4, 1, 0x4A3230) }
+            c.line(x + 5, base - 16, x + 17, base - 8, 0xC9A070); c.line(x + 5, base - 15, x + 17, base - 7, 0x8A6238)
+            if s.wilt == 3 { c.line(x + 17, base - 16, x + 5, base - 8, 0xC9A070); c.line(x + w - 17, base - 15, x + w - 5, base - 8, 0xC9A070); for k in 0..<4 { c.dot(mid + 4 - k, base - 17 + k, 0xDADDE6); c.dot(mid + 4, base - 17 + k, 0xDADDE6) } }
+        }
         if s.decorations.contains("lights") {
             for i in 0...(w / 4) { let q: RGB = [0xFFD75E, 0xF07A5A, 0x7FD1C2][i % 3]; c.dot(x + i * 4, y + 6 + i % 2, q); if i % 2 == 0 { glows.append((x + i * 4, y + 6 + i % 2, 6)) } }
         }
@@ -430,6 +484,12 @@ struct Painter {
         c.rect(d > 0 ? x + 2 : x - 3, hy, 2, 3, a); c.dot(x + 4 * d, hy + 1, 0xF2A23D); c.dot(d > 0 ? x + 2 : x - 2, hy - 1, 0xD2413A); c.dot(x + 3 * d, hy, Villager.ink)
         c.dot(x - 1, y, 0xF2A23D); c.dot(x + 1, y, 0xF2A23D)
     }
+    static func crow(_ c: inout PixelCanvas, _ x: Int, _ y: Int, pecking: Bool, flip: Bool) {
+        let a: RGB = 0x23202C, b: RGB = 0x3C3848, d = flip ? -1 : 1, hy = pecking ? y - 2 : y - 5
+        c.rect(x - 2, y - 3, 5, 3, a); c.rect(x - 1, y - 3, 3, 1, b); c.rect(d > 0 ? x - 4 : x + 3, y - 2, 2, 1, a)
+        c.rect(d > 0 ? x + 1 : x - 2, hy, 3, 3, a); c.rect(d > 0 ? x + 4 : x - 4, hy + 1, 2, 1, 0xB08A3C); c.dot(x + 2 * d, hy, 0xE8E4F0)
+        c.dot(x - 1, y, 0x6E625E); c.dot(x + 1, y, 0x6E625E)
+    }
     static func cat(_ c: inout PixelCanvas, _ x: Int, _ y: Int, tail: Int) {
         c.rect(x, y, 7, 5, 0xE08A3C); c.rect(x + 5, y - 3, 5, 5, 0xE08A3C); c.dot(x + 5, y - 4, 0xE08A3C); c.dot(x + 9, y - 4, 0xE08A3C)
         c.dot(x + 6, y - 1, Villager.ink); c.dot(x + 8, y - 1, Villager.ink); c.rect(x + 2, y, 1, 3, 0xB5602A); c.rect(x + 4, y, 1, 3, 0xB5602A); c.rect(x - 2, y - 2 + tail, 2, 1, 0xE08A3C); c.rect(x - 1, y - 1 + tail, 1, 4, 0xE08A3C); c.rect(x + 6, y + 4, 3, 1, 0xFFF1DC)
@@ -444,15 +504,36 @@ struct Painter {
         c.rect(x0 - 2, y0 - 2, w + 4, h + 4, soil.1)
         c.rect(x0, y0, w, h, soil.0)
         for j in stride(from: 0, to: h, by: 12) { c.rect(x0, y0 + j + 9, w, 3, soil.1); c.rect(x0, y0 + j, w, 1, soil.2) }
-        let rows = min(6, 1 + n), stage = min(3, max(0, n))
-        for r in 0..<rows { for k in 0..<7 { crop(x0 + 5 + k * 10, y0 + 9 + r * 12, stage, r, wilt: wilt > 0 && (k + r) % (4 - wilt) == 0) } }
+        let rows = min(4, 1 + n), stage = min(3, max(0, n))
+        // A third of the rows droop, then two thirds, then all of them.
+        for r in 0..<rows { for k in 0..<7 { crop(x0 + 5 + k * 10, y0 + 9 + r * 12, stage, r, wilt: (k + r * 2) % 3 < wilt) } }
+        patch(x0, y0 + 48, w)
         for i in stride(from: x0 - 4, to: x0 + w + 4, by: 9) { c.rect(i, y0 + h - 1, 2, 7, 0x9A6038); c.dot(i, y0 + h - 1, s.season == .winter ? 0xFFFFFF : 0xC98D58) }
         c.rect(x0 - 4, y0 + h + 2, w + 8, 1, 0xA66B40)
+    }
+    /// Your own four plots, along the bottom of the field.
+    mutating func patch(_ x0: Int, _ y0: Int, _ w: Int) {
+        let earth: RGB = s.season == .winter ? 0x7A5A4A : 0x7A4A30
+        c.rect(x0, y0 - 1, w, 26, mix(earth, 0x3A2226, 0.25))
+        for (i, plot) in s.plots.enumerated() {
+            let x = x0 + 1 + i * 18, mid = x + 8, y = y0 + 21
+            c.rect(x, y0 + 1, 17, 22, 0x9A6038); c.rect(x + 1, y0 + 2, 15, 20, plot?.wet == true ? 0x4E3024 : earth)
+            for j in stride(from: 5, to: 20, by: 5) { c.rect(x + 2, y0 + j, 13, 1, mix(plot?.wet == true ? 0x4E3024 : earth, 0x2A1820, 0.35)) }
+            guard let plot else { continue }
+            let dead = s.wilt >= 2, g: RGB = dead ? 0x9A7A3C : 0x5B9C48, lo: RGB = dead ? 0x74582E : 0x3E7538
+            switch plot.stage {
+            case 0: for dx in [-4, 0, 4] { c.rect(mid + dx, y - 6, 2, 1, 0xE9C99A); c.rect(mid + dx - 1, y - 5, 4, 1, 0x3A2226) }
+            case 1: c.rect(mid, y - 7, 1, 5, lo); c.rect(mid - 3, y - 9, 3, 2, g); c.rect(mid + 1, y - 9, 3, 2, g)
+            default:
+                c.rect(mid - 5, y - 8, 11, 5, lo); c.rect(mid - 5, y - 11, 4, 4, g); c.rect(mid + 2, y - 11, 4, 4, g); c.rect(mid - 2, y - 13, 5, 5, g); c.rect(mid - 6, y - 6, 4, 3, g); c.rect(mid + 3, y - 6, 4, 3, g)
+                if plot.stage == 3 { c.blit(FindArt.draw(plot.crop), mid - 10, y - 18) }
+            }
+        }
     }
     mutating func crop(_ x: Int, _ y: Int, _ stage: Int, _ row: Int, wilt: Bool) {
         let g: RGB = wilt ? 0x9A7A3C : s.season == .winter ? 0x5F9A7E : 0x5B9C48, gd: RGB = wilt ? 0x74582E : s.season == .winter ? 0x3F7566 : 0x3E7538
         if stage == 0 { c.rect(x - 1, y - 1, 3, 2, 0x5B3626); c.dot(x, y - 2, g); return }
-        if wilt { c.rect(x - 3, y - 2, 6, 1, g); c.rect(x - 4, y - 1, 2, 2, gd); c.dot(x + 3, y - 1, gd); return }
+        if wilt { c.rect(x, y - 6, 1, 6, gd); c.rect(x - 3, y - 6, 7, 1, g); c.rect(x - 5, y - 5, 3, 1, g); c.rect(x - 5, y - 4, 2, 3, gd); c.rect(x + 3, y - 5, 2, 4, gd); c.dot(x + 1, y - 1, g); return }
         if stage == 1 { c.rect(x, y - 4, 1, 4, gd); c.rect(x - 2, y - 5, 2, 2, g); c.rect(x + 1, y - 5, 2, 2, g); return }
         c.rect(x - 3, y - 5, 7, 4, gd); c.rect(x - 3, y - 7, 3, 3, g); c.rect(x + 1, y - 7, 3, 3, g); c.rect(x - 1, y - 8, 3, 3, g); c.rect(x - 4, y - 3, 3, 2, g)
         if stage < 3 { return }
@@ -509,7 +590,8 @@ struct Painter {
     /// Chores tidy the yard; a neglected one grows weeds.
     mutating func yard() {
         let n = s.level(.home)
-        if n == 0 || s.wilt >= 2 { for (x, y) in [(60, 180), (110, 184), (128, 166), (40, 178), (90, 176)] { let g: RGB = s.season == .winter ? 0x8FA08A : 0x7C8F3E; c.rect(x, y - 4, 1, 4, g); c.dot(x - 1, y - 3, g); c.dot(x + 1, y - 5, g); c.dot(x + 2, y - 2, g) } }
+        let weeds = [(60, 180), (110, 184), (128, 166), (40, 178), (90, 176), (100, 206), (92, 232), (136, 160), (24, 184), (112, 262), (96, 252), (176, 262)]
+        if n == 0 || s.wilt >= 1 { for (x, y) in weeds.prefix([5, 4, 8, 12][s.wilt]) { let g: RGB = s.season == .winter ? 0x8FA08A : 0x7C8F3E; c.rect(x, y - 4, 1, 4, g); c.dot(x - 1, y - 3, g); c.dot(x + 1, y - 5, g); c.dot(x + 2, y - 2, g) } }
         if n >= 1 { for i in 0..<7 { c.oval(98 + Double(i % 2) * 5 + 8 * sin(Double(156 + i * 9) / 21), Double(158 + i * 9), 4, 2, 0x9C8F8A); c.oval(97.5 + Double(i % 2) * 5 + 8 * sin(Double(156 + i * 9) / 21), Double(157 + i * 9), 3.4, 1.4, 0xC2B6A6) } }
         if n >= 3 { c.rect(20, 160, 1, 16, 0x7A4B30); c.rect(42, 160, 1, 16, 0x7A4B30); c.rect(20, 161, 23, 1, 0xF0E3C4); for (i, q) in [RGB(0xF7F2E4), 0x4D86B8, 0xD9824A].enumerated() { c.rect(23 + i * 6, 162, 5, 7, q); c.rect(27 + i * 6, 162, 1, 7, mix(q, 0x3A2226, 0.25)) } }
         if n >= 4 { for (x, y) in [(132, 156), (140, 154)] { c.rect(x, y, 6, 6, 0x9A6038); c.rect(x, y + 1, 6, 1, 0x5B3626); c.oval(Double(x) + 2.5, Double(y), 3, 2, x == 132 ? 0xD2413A : 0xE8792B) } }
@@ -517,7 +599,7 @@ struct Painter {
         c.oval(73, 175, 8, 3.4, 0x6E625E); c.oval(73, 175, 6, 2.2, 0x3E3034)
         for (x, y) in [(66, 175), (69, 173), (77, 173), (80, 175), (70, 178), (76, 178)] { c.rect(x - 1, y - 1, 3, 2, 0xA99C8E) }
         c.line(69, 176, 77, 174, 0x7A4B30); c.line(69, 174, 77, 176, 0x5B3626)
-        glows.append((73, 172, s.wilt >= 2 ? 12 : min(44, 24 + s.streak)))
+        glows.append((73, 172, s.wilt >= 2 ? 14 : min(44, 24 + s.streak)))
     }
     mutating func decorations() {
         if s.decorations.contains("scarecrow") {

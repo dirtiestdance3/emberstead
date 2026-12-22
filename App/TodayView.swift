@@ -14,13 +14,13 @@ struct TodayView: View {
         Page(maxWidth: wide ? 1080 : 720) {
             if wide {
                 HStack(alignment: .top, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 16) { scene; streak; GoalsToday(limit: 4); bounties }.frame(maxWidth: 460)
+                    VStack(alignment: .leading, spacing: 16) { scene; HealthStrip().spot(.health); streak; GoalsToday(limit: 4); bounties }.frame(maxWidth: 460)
                     VStack(alignment: .leading, spacing: 16) { nowCard; board }
                 }
-            } else { Hud(); scene; nowCard; DueSteps(day: game.today); streak; board; GoalsToday(limit: 3); bounties }
+            } else { Hud().spot(.stats); scene; HealthStrip().spot(.health); nowCard; DueSteps(day: game.today); streak; board; GoalsToday(limit: 3); bounties }
         }
         .sheet(item: $open) { QuestDetail(block: $0.block, day: $0.day) }
-        .sheet(isPresented: $adding) { QuestEditor(original: nil, day: game.today) }
+        .sheet(isPresented: $adding) { AddSheet() }
     }
     var summary: DaySummary { game.state.todaySummary }
 
@@ -40,6 +40,7 @@ struct TodayView: View {
             .padding(.horizontal, 10)
             .accessibilityElement(children: .combine)
         }
+        .spot(.cottage)
     }
 
     /// The block happening now, or the next quest.
@@ -61,7 +62,7 @@ struct TodayView: View {
         Button { open = OpenQuest(block: b, day: game.today) } label: {
             HStack(spacing: 10) {
                 Text(label).pixel(15, bold: true, Theme.accent).frame(width: 58, alignment: .leading)
-                IconView(Icon(b.area), size: 24)
+                IconView(b.face, size: 24)
                 Text(b.title).pixel(18, bold: true).multilineTextAlignment(.leading)
                 Spacer(minLength: 4)
                 Text(note).pixel(15, Theme.soft)
@@ -96,11 +97,11 @@ struct TodayView: View {
                 else if summary.status == .pending && g.restTokens > 0 { Button("Rest day") { game.rest(game.today, true) }.buttonStyle(.pixelQuiet).accessibilityHint("Uses one rest token to keep your streak") }
             }
         }
-        .framed()
+        .framed().spot(.streak)
     }
     var statusText: String {
         let g = game.state
-        if g.embers > 0 && g.wilt == 0 || g.embers > 0 && g.streak > 0 { return "\(3 - g.emberDays) more good day\(3 - g.emberDays == 1 ? "" : "s") relights \(g.embers) days" }
+        if g.embers > 0 && g.wilt == 0 || g.embers > 0 && g.streak > 0 { return "\(3 - g.emberDays) more good day\(3 - g.emberDays == 1 ? " relights" : "s relight") \(g.embers) days" }
         switch summary.status {
         case .kept: return "Safe for today"
         case .rested: return "Resting today. The streak holds."
@@ -112,13 +113,13 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 SectionTitle(game.today.long, note: "\(summary.doneCount) of \(summary.quests.count)")
-                Button { adding = true } label: { IconView(.plus, size: 22) }.buttonStyle(.pixel).accessibilityLabel("Add a quest")
+                Button { adding = true } label: { IconView(.plus, size: 22) }.buttonStyle(.pixel).accessibilityLabel("Add something").spot(.add)
             }
             PixelBar(value: summary.fraction)
             if wide { DueSteps(day: game.today) }
             PixelSegments(options: [(false, "Quests"), (true, "Timeline")], selection: $timeline)
             if timeline { TimelineList(summary: summary, minute: game.minute) { open = OpenQuest(block: $0, day: game.today) } }
-            else { QuestGroups(summary: summary) { open = OpenQuest(block: $0, day: game.today) } }
+            else { QuestGroups(summary: summary, tour: true) { open = OpenQuest(block: $0, day: game.today) } }
         }
     }
     var bounties: some View { BountyList(day: game.today) }
@@ -137,6 +138,7 @@ struct Hud: View {
             }
             HStack(spacing: 3) { IconView(.flame, size: 24); Text("\(g.streak)").pixel(18, bold: true) }.accessibilityElement(children: .ignore).accessibilityLabel("\(g.streak)-day streak")
             CoinLabel(coins: g.coins, size: 18)
+            MusicButton()
         }
         .framed(padding: 9)
     }
@@ -144,6 +146,9 @@ struct Hud: View {
 
 struct QuestGroups: View {
     var summary: DaySummary
+    /// Whether the tour can point at the first quest here.
+    var tour = false
+    var first: String? { tour ? Block.Part.allCases.lazy.compactMap { p in summary.quests.first { $0.block.part == p } }.first?.id : nil }
     var open: (Block) -> Void
     var body: some View {
         if summary.quests.isEmpty { Text("Nothing on the board. Enjoy the quiet.").pixel(17, Theme.soft) }
@@ -155,7 +160,7 @@ struct QuestGroups: View {
                         Text(part == .anytime ? "Any time" : part.rawValue.capitalized).pixel(16, bold: true, Theme.soft)
                         Rectangle().fill(Theme.edge).frame(height: 2)
                     }
-                    ForEach(list) { q in QuestRow(quest: q, day: summary.day) { open(q.block) } }
+                    ForEach(list) { q in QuestRow(quest: q, day: summary.day) { open(q.block) }.spot(.quests, if: q.id == first) }
                 }
             }
         }

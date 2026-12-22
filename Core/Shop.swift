@@ -62,18 +62,19 @@ public enum Shop {
     ]
     public static func item(_ id: String) -> ShopItem? { items.first { $0.id == id } }
 
-    /// Real treats, priced by you. These are only starting suggestions.
+    /// Real treats, sized by you. These are only starting suggestions.
     public static let starterRewards = [
-        RealReward(id: "real.gaming", title: "Extra hour of gaming", cost: 200),
-        RealReward(id: "real.takeout", title: "Takeout night", cost: 500),
-        RealReward(id: "real.sleepin", title: "Slow Saturday, no chores", cost: 600),
-        RealReward(id: "real.game", title: "Buy a new game", cost: 2000),
+        RealReward(id: "real.gaming", title: "Extra hour of gaming", size: .small),
+        RealReward(id: "real.takeout", title: "Takeout night", size: .medium),
+        RealReward(id: "real.sleepin", title: "Slow Saturday, no chores", size: .medium),
+        RealReward(id: "real.game", title: "Buy a new game", size: .big),
     ]
     public static func rewards(_ journal: Journal) -> [RealReward] {
         var map = Dictionary(uniqueKeysWithValues: starterRewards.map { ($0.id, $0) })
         for e in journal.entries.values {
             if case .reward(let r, let deleted) = e.kind { map[r.id] = deleted ? nil : r }
         }
-        return map.values.sorted { ($0.cost, $0.id) < ($1.cost, $1.id) }
+        // Prices from before treats had sizes settle on the nearest one.
+        return map.values.map { RealReward(id: $0.id, title: $0.title, size: $0.size) }.sorted { ($0.cost, $0.id) < ($1.cost, $1.id) }
     }
 }

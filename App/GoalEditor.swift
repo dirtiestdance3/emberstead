@@ -1,86 +1,35 @@
 import SwiftUI
 
-/// Makes or changes a goal. A new one starts from the kind of thing it is.
+/// Changes a goal that's already under way. New ones start in the composer.
 struct GoalEditor: View {
-    enum Start: String, CaseIterable, Identifiable {
-        case finish, number, habit, total, journey
-        var id: String { rawValue }
-        var title: String {
-            switch self { case .finish: "Finish one thing"; case .number: "Reach a number"; case .habit: "Build a habit"; case .total: "Add it up"; case .journey: "A long journey" }
-        }
-        var note: String {
-            switch self {
-            case .finish: "Send an application, clear out the garage"
-            case .number: "Save $2,000, get to 185 lb, read 12 books"
-            case .habit: "30 days in a row, or 3 times a week"
-            case .total: "Run 100 miles, practice for 50 hours"
-            case .journey: "A degree, a race, a new career, in steps"
-            }
-        }
-        var icon: Icon { switch self { case .finish: .check; case .number: .star; case .habit: .flame; case .total: .run; case .journey: .map } }
-        var days: Int { switch self { case .finish: 7; case .number: 90; case .habit: 35; case .total: 90; case .journey: 365 } }
-    }
     /// A quest to put on the board along with the goal.
     struct NewQuest { var title = ""; var days: Set<Int> = Set(1...7) }
 
     @Environment(Game.self) private var game
     @Environment(\.dismiss) private var dismiss
-    var original: Trail?
+    var original: Trail
     @State private var goal: Trail
-    @State private var chosen: Bool
     @State private var quests: [String: NewQuest] = [:]
     @State private var confirmDelete = false
 
-    init(original: Trail?) {
-        self.original = original
-        _goal = State(initialValue: original ?? Trail(id: "goal." + String(UUID().uuidString.prefix(6)).lowercased(), title: "", subtitle: "", area: .home, chapters: []))
-        _chosen = State(initialValue: original != nil)
-    }
+    init(original: Trail) { self.original = original; _goal = State(initialValue: original) }
 
     var body: some View {
         Page {
             HStack {
-                Text(original == nil ? "New goal" : "Edit goal").pixel(26, bold: true)
+                Text("Edit goal").pixel(26, bold: true)
                 Spacer()
                 Button("Cancel") { dismiss() }.buttonStyle(.pixelQuiet).keyboardShortcut(.cancelAction)
             }
-            if chosen { form } else { starts }
+            form
         }
         .frame(minWidth: 340, idealWidth: 540, minHeight: 460, idealHeight: 760)
+        .dreamy()
         .confirmationDialog("Delete \(goal.title)?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete goal", role: .destructive) { game.remove(original!); dismiss() }
+            Button("Delete goal", role: .destructive) { game.remove(original); dismiss() }
         } message: { Text("XP and coins you earned along the way stay yours. Its quests stay on the board.") }
     }
 
-    @ViewBuilder var starts: some View {
-        Text("What kind of goal is it?").pixel(19, Theme.soft)
-        ForEach(Start.allCases) { k in
-            Button { begin(k) } label: {
-                HStack(spacing: 12) {
-                    IconView(k.icon, size: 32)
-                    VStack(alignment: .leading, spacing: 2) { Text(k.title).pixel(20, bold: true); Text(k.note).pixel(16, Theme.soft).multilineTextAlignment(.leading) }
-                    Spacer(minLength: 0)
-                }
-                .framed().contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-    }
-    func begin(_ k: Start) {
-        let t = game.today, end = t + k.days
-        func step(_ g: Chapter.Goal, _ size: Effort?, _ date: Day? = nil) -> Chapter { Chapter(id: newID(), title: "", summary: "", date: date ?? end, goal: g, boss: nil, effort: size) }
-        goal.starts = t
-        switch k {
-        case .finish: goal.chapters = [step(.tap, .easy)]
-        case .number: goal.chapters = [step(.amount(start: 0, target: 0, unit: "", from: t), .hard)]
-        case .habit:
-            goal.chapters = [step(.streak(tags: [], days: 30, from: t), nil)]
-            quests[goal.chapters[0].id] = NewQuest()
-        case .total: goal.area = .training; goal.chapters = [step(.total(.miles, tags: [], amount: 100, from: t, to: Story.far), .hard)]
-        case .journey: goal.chapters = [step(.tap, nil, t + 30), step(.tap, nil, t + 180), step(.tap, .epic, end)]
-        }
-        chosen = true
-    }
     func newID() -> String { goal.id + "." + String(UUID().uuidString.prefix(4)).lowercased() }
 
     @ViewBuilder var form: some View {
@@ -91,6 +40,11 @@ struct GoalEditor: View {
                 Text("Area").pixel(17); Spacer()
                 Picker("Area", selection: $goal.area) { ForEach(Area.earning + [.play]) { Text($0.title).tag($0) } }.labelsHidden()
             }
+        }
+        .framed()
+        VStack(alignment: .leading, spacing: 10) {
+            TrailThumb(area: goal.area, theme: goal.theme, layout: goal.layout ?? .winding).frame(maxWidth: .infinity).frame(height: 150)
+            TrailLook(area: goal.area, icon: Binding(get: { goal.face }, set: { goal.icon = $0.rawValue }), theme: $goal.theme, layout: Binding(get: { goal.layout ?? .winding }, set: { goal.layout = $0 }))
         }
         .framed()
         ForEach(Array(goal.chapters.enumerated()), id: \.element.id) { i, c in
@@ -110,8 +64,8 @@ struct GoalEditor: View {
         }
         Button("Add a step") { goal.chapters.append(Chapter(id: newID(), title: "", summary: "", date: (goal.chapters.compactMap(\.date).max() ?? game.today) + 30, goal: .tap, boss: nil)) }.buttonStyle(.pixelQuiet)
         if let problem { Text(problem).pixel(16, Theme.accent).fixedSize(horizontal: false, vertical: true) }
-        Button(original == nil ? "Set out" : "Save changes", action: save).buttonStyle(PixelButton(full: true)).disabled(problem != nil)
-        if original != nil { Button("Delete goal") { confirmDelete = true }.buttonStyle(.pixelQuiet) }
+        Button("Save changes", action: save).buttonStyle(PixelButton(full: true)).disabled(problem != nil)
+        Button("Delete goal") { confirmDelete = true }.buttonStyle(.pixelQuiet)
     }
     func small(_ t: String, _ name: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Text(t).pixel(18, bold: true) }.buttonStyle(.pixelQuiet).accessibilityLabel(name)
@@ -254,10 +208,7 @@ struct StepFields: View {
         if step.goal.tags != nil { counting }
         Toggle(isOn: Binding(get: { step.date != nil }, set: { step.date = $0 ? game.today + 30 : nil })) { Text("Aim for a date").pixel(17) }
         if let d = step.date { DatePicker(selection: Binding(get: { d.date(minute: 720) }, set: { step.date = Day($0) }), displayedComponents: .date) { Text("Date").pixel(17) } }
-        HStack {
-            Text("Size").pixel(17); Spacer()
-            Picker("Size", selection: Binding(get: { step.size }, set: { step.effort = $0 })) { ForEach(Effort.allCases) { e in Text("\(e.title), \(xp(e)) XP").tag(e) } }.labelsHidden()
-        }
+        EffortPicker(effort: Binding(get: { step.size }, set: { step.effort = $0 }), worth: { e in var c = step; c.effort = e; return (c.xp, c.coins) })
         Toggle(isOn: Binding(get: { step.boss != nil }, set: { step.boss = $0 ? Boss(name: "The Big One", taunt: "", sprite: "giant", tags: [], from: game.today, needed: 0, unit: "") : nil })) { Text("Make it a boss").pixel(17) }
         if let boss = step.boss {
             HStack(spacing: 10) {
@@ -267,8 +218,6 @@ struct StepFields: View {
             }
         }
     }
-    func xp(_ e: Effort) -> Int { var c = step; c.effort = e; return c.xp }
-
     /// Which quests move it forward: ones on the board, or a new one.
     @ViewBuilder var counting: some View {
         let tags = step.goal.tags ?? []
@@ -278,16 +227,7 @@ struct StepFields: View {
                 Toggle(isOn: Binding(get: { quest != nil }, set: { quest = $0 ? .init() : nil })) { Text("Put a new quest on the board").pixel(17) }
                 if let q = quest {
                     EditorField("Quest") { TextField("Write one page", text: Binding(get: { q.title }, set: { quest?.title = $0 })).textFieldStyle(.plain) }
-                    HStack(spacing: 4) {
-                        ForEach(1...7, id: \.self) { d in
-                            let on = q.days.contains(d)
-                            Button { if on { quest?.days.remove(d) } else { quest?.days.insert(d) } } label: {
-                                Text(String(Day.weekdayNames[d - 1].prefix(2))).pixel(16, bold: on, on ? Theme.cream : Theme.ink)
-                                    .frame(maxWidth: .infinity, minHeight: 44).background { PixelRect(step: 2).fill(on ? Theme.button : Theme.inset) }
-                            }
-                            .buttonStyle(.plain).accessibilityLabel(Day.weekdayNames[d - 1]).accessibilityAddTraits(on ? .isSelected : [])
-                        }
-                    }
+                    DayPicker(days: Binding(get: { q.days }, set: { quest?.days = $0 }))
                 }
             }
             // The board can hold dozens of quests, so only the chosen ones show until you ask.
@@ -324,11 +264,13 @@ struct StepFields: View {
     }
 }
 
+/// A number typed as text. It follows the value from outside, except while you're typing.
 struct NumberField: View {
     var title: String
     var value: Double
     var change: (Double) -> Void
     @State private var text: String
+    @FocusState private var typing: Bool
     init(_ title: String, _ value: Double, _ change: @escaping (Double) -> Void) {
         self.title = title; self.value = value; self.change = change
         _text = State(initialValue: value == 0 ? "" : plain(value))
@@ -339,7 +281,12 @@ struct NumberField: View {
                 #if os(iOS)
                 .keyboardType(.numbersAndPunctuation)
                 #endif
-                .onChange(of: text) { change(AmountLog.number(text) ?? 0) }.accessibilityLabel(title)
+                .focused($typing)
+                .onChange(of: text) { if typing { change(AmountLog.number(text) ?? 0) } }
+                .onChange(of: value) { if !typing { show() } }
+                .onChange(of: typing) { if !typing { show() } }
+                .accessibilityLabel(title)
         }
     }
+    func show() { text = value == 0 ? "" : plain(value) }
 }

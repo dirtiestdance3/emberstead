@@ -12,7 +12,7 @@ struct QuestRow: View {
         HStack(spacing: 10) {
             Button(action: open) {
                 HStack(spacing: 10) {
-                    IconView(b.tag == "run" || b.tag == "longrun" || b.tag == "race" ? .run : Icon(b.area), size: 30)
+                    IconView(b.face, size: 30)
                         .padding(6).background { PixelRect().fill(Theme.color(b.area).opacity(0.28)) }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(b.title).pixel(18, bold: true, quest.done ? Theme.soft : Theme.ink).strikethrough(quest.done, color: Theme.soft)
@@ -85,7 +85,7 @@ struct QuestDetail: View {
         let q = quest
         Page {
             HStack(alignment: .top, spacing: 12) {
-                IconView(Icon(block.area), size: 44).padding(8).background { PixelRect().fill(Theme.color(block.area).opacity(0.28)) }
+                IconView(block.face, size: 44).padding(8).background { PixelRect().fill(Theme.color(block.area).opacity(0.28)) }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(block.title).pixel(26, bold: true).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                     Text("\(day.long) · \(block.timeText)").pixel(16, Theme.soft)
@@ -201,7 +201,8 @@ struct QuestEditor: View {
                 field("Notes") { TextField("Optional", text: $b.detail, axis: .vertical).textFieldStyle(.plain).lineLimit(1...4) }
                 Toggle(isOn: $b.isQuest) { Text("Earns XP").pixel(17) }
                 pick("Area", $b.area, Area.allCases.map { ($0, $0.title) })
-                if b.isQuest { pick("Effort", $b.effort, Effort.allCases.map { ($0, "\($0.title), \($0.xp) XP") }) }
+                if b.isQuest { EffortPicker(effort: $b.effort, worth: { ($0.xp, $0.coins) }) }
+                IconPicker(icon: Binding(get: { b.face }, set: { b.icon = $0.rawValue }))
                 pick("Repeats", $frequency, Frequency.allCases.filter { $0 != .other || isUnusual }.map { ($0, $0.rawValue) })
                 if frequency == .weekly {
                     HStack(spacing: 4) {

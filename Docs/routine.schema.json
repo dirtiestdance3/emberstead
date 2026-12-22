@@ -163,8 +163,7 @@
             "enum": [
               "easy",
               "medium",
-              "hard",
-              "epic"
+              "hard"
             ]
           },
           "keepsStreak": {
@@ -232,6 +231,50 @@
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
             }
+          },
+          "icon": {
+            "enum": [
+              "star",
+              "heart",
+              "flame",
+              "trophy",
+              "training",
+              "run",
+              "bike",
+              "wave",
+              "mountain",
+              "study",
+              "pen",
+              "laptop",
+              "career",
+              "jar",
+              "cart",
+              "key",
+              "house",
+              "home",
+              "sprout",
+              "tree",
+              "paw",
+              "food",
+              "coffee",
+              "drop",
+              "tooth",
+              "pill",
+              "rest",
+              "sun",
+              "clock",
+              "social",
+              "gift",
+              "play",
+              "music",
+              "paint",
+              "camera",
+              "plane",
+              "car",
+              "globe",
+              "shield",
+              "map"
+            ]
           }
         },
         "oneOf": [
@@ -566,8 +609,7 @@
                   "enum": [
                     "easy",
                     "medium",
-                    "hard",
-                    "epic"
+                    "hard"
                   ]
                 }
               },
@@ -602,6 +644,70 @@
           "starts": {
             "type": "string",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "icon": {
+            "enum": [
+              "star",
+              "heart",
+              "flame",
+              "trophy",
+              "training",
+              "run",
+              "bike",
+              "wave",
+              "mountain",
+              "study",
+              "pen",
+              "laptop",
+              "career",
+              "jar",
+              "cart",
+              "key",
+              "house",
+              "home",
+              "sprout",
+              "tree",
+              "paw",
+              "food",
+              "coffee",
+              "drop",
+              "tooth",
+              "pill",
+              "rest",
+              "sun",
+              "clock",
+              "social",
+              "gift",
+              "play",
+              "music",
+              "paint",
+              "camera",
+              "plane",
+              "car",
+              "globe",
+              "shield",
+              "map"
+            ]
+          },
+          "theme": {
+            "enum": [
+              "meadow",
+              "blossom",
+              "autumn",
+              "snow",
+              "desert",
+              "beach",
+              "night",
+              "ember"
+            ]
+          },
+          "layout": {
+            "enum": [
+              "winding",
+              "switchback",
+              "staircase",
+              "straight"
+            ]
           }
         }
       }
@@ -611,8 +717,7 @@
       "items": {
         "type": "object",
         "required": [
-          "title",
-          "coins"
+          "title"
         ],
         "additionalProperties": false,
         "properties": {
@@ -622,10 +727,12 @@
           "title": {
             "type": "string"
           },
-          "coins": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000000
+          "size": {
+            "enum": [
+              "small",
+              "medium",
+              "big"
+            ]
           }
         }
       }

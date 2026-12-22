@@ -55,7 +55,7 @@ for (i, c) in [scene(.winter, .day, 0), scene(.winter, .night, 2), scene(.autumn
 }
 try save(scenes, "scenes", 2)
 
-var icons = PixelCanvas(20 * 10, 20 * 3, fill: 0xF8E6CB)
+var icons = PixelCanvas(20 * 10, 20 * 7, fill: 0xF8E6CB)
 for (i, k) in Icon.allCases.enumerated() { icons.blit(k.draw(), i % 10 * 20 + 1, i / 10 * 20 + 1) }
 try save(icons, "icons", 5)
 let bossIDs = ["giant", "warden", "tangle", "beast", "cloud", "watcher", "locksmith", "keeper"]
@@ -63,13 +63,40 @@ var bosses = PixelCanvas(48 * 9, 48, fill: 0xF8E6CB)
 for (i, b) in bossIDs.enumerated() { bosses.blit(BossArt.draw(b), i * 48 + 2, 2) }
 bosses.blit(BossArt.draw("giant", defeated: true), 8 * 48 + 2, 2)
 try save(bosses, "bosses", 3)
-var maps = PixelCanvas(196 * 3, 740)
-for (i, t) in Story.trails.enumerated() {
-    let b = Set(t.chapters.indices.filter { t.chapters[$0].boss != nil })
-    maps.blit(TrailArt.draw(t.scenery, count: t.chapters.count, reached: 2 + i, bosses: b, season: i == 2 ? .autumn : .winter), i * 196, 0)
+var maps = PixelCanvas(196 * 9, 350)
+for (i, t) in ([nil] + TrailTheme.allCases.map { Optional($0) }).enumerated() {
+    maps.blit(TrailArt.draw(.training, theme: t, layout: TrailLayout.allCases[i % 4], count: 5, reached: 2, bosses: [4], season: .winter), i * 196, 0)
 }
-try save(maps, "maps", 2)
+try save(maps, "maps", 1)
 try save(AppIconArt.draw(), "appicon", 16)
 let hb = Homestead.banner
 try save(scene(.winter, .night, 1).cropped(hb.x, hb.y, hb.w, hb.h), "banner", 5)
 try save(scene(.autumn, .day, 4, deco: true), "zoom", 4)
+
+// The opening, as a strip of moments: phone shape on top, a wide window below.
+var strip = PixelCanvas(9 * 136, 288 + 3 * 150)
+for (row, light) in [Light.day, .dusk, .night, .dawn].enumerated() {
+    var l = HomesteadLook(season: [.summer, .autumn, .winter, .spring][row], light: light); l.cabin = [2, 1, 0, 3][row]
+    let d = Descent(l), home = Homestead(l).frame(0, player: .defaultPlayer, coach: .defaultCoach)
+    for i in 0..<(row == 0 ? 9 : 6) {
+        let f = Double(i) / Double(row == 0 ? 8 : 5)
+        if row == 0 { strip.blit(d.frame(fall: f, tick: f * 3, width: 132, height: 288, home: home), i * 136, 0) }
+        else { strip.blit(d.frame(fall: f, tick: f * 3, width: 192, height: 146, home: home), i * 200, 288 + 4 + (row - 1) * 150) }
+    }
+}
+try save(strip, "descent", 1)
+
+for t in Chiptune.Track.allCases { try Chiptune.wav(t).write(to: out.appendingPathComponent("\(t.rawValue).wav")) }
+
+// Bright to cold, in each season, with something growing in every plot.
+var decline = PixelCanvas(4 * 196, 4 * 292)
+for (row, season) in Season.allCases.enumerated() { for g in 0..<4 {
+    var l = HomesteadLook(season: season, light: [.day, .dusk, .day, .night][row]); l.cabin = [2, 1, 3, 2][row]; l.streak = g == 0 ? 20 : 0; l.wilt = g
+    for a in Area.earning { l.growth[a] = 4 }
+    l.plots = [.init(crop: "crop.carrot", stage: 3, wet: false), .init(crop: "crop.pumpkin", stage: 2, wet: true), .init(crop: "crop.radish", stage: 1, wet: false), nil]
+    decline.blit(Homestead(l).frame(9, player: .defaultPlayer, coach: .defaultCoach), g * 196, row * 292)
+} }
+try save(decline, "decline", 2)
+var book = PixelCanvas(22 * 10, 44, fill: 0xFFF5DF)
+for (i, f) in Cottage.finds.enumerated() { book.blit(FindArt.draw(f.id), i % 10 * 22 + 1, i / 10 * 22 + 1) }
+try save(book, "book", 6)

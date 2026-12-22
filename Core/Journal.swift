@@ -34,6 +34,10 @@ public struct Entry: Codable, Hashable, Identifiable, Sendable {
         case log(step: String, day: Day, value: Double)
         /// XP kept from a finished chapter that has since left the routine.
         case award(id: String, title: String, xp: Int, coins: Int)
+        /// Something planted in one of your plots. `key` names this planting.
+        case plant(plot: Int, crop: String, day: Day, key: String)
+        /// Something done around the cottage, and what came of it.
+        case tend(day: Day, act: String, find: String?, coins: Int)
     }
     public var id: String
     /// Milliseconds since 1970.
@@ -62,6 +66,9 @@ public struct Entry: Codable, Hashable, Identifiable, Sendable {
         case .trail(let t, _): "t|\(t.id)"
         case .log(let step, let d, _): "l|\(step)|\(d.n)"
         case .award(let id, _, _, _): "a|\(id)"
+        case .plant(let plot, _, _, _): "g|\(plot)"
+        // A plant is picked once and a wish granted once, whichever day and device it was.
+        case .tend(let d, let act, _, _): act.hasPrefix("harvest") || act.hasPrefix("wish") ? "h|\(act)" : "h|\(d.n)|\(act)"
         }
     }
     /// True if `self` should replace `other` in the same slot. The start date keeps the

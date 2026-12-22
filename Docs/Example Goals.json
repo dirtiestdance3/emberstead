@@ -24,7 +24,7 @@
       "steps": [ { "id": "gym8.weeks", "title": "8 good weeks", "summary": "Three visits makes a good week.", "date": "2027-03-14", "finish": { "tags": ["gym"], "timesPerWeek": 3, "weeks": 8, "from": "2027-01-04" } } ]
     },
     {
-      "id": "save", "title": "Emergency fund", "subtitle": "Sleep better", "area": "chores",
+      "id": "save", "title": "Emergency fund", "subtitle": "Sleep better", "area": "chores", "icon": "jar", "theme": "beach", "layout": "switchback",
       "steps": [ { "id": "save.all", "title": "Save $2,000", "summary": "Log the balance whenever it changes.", "date": "2027-06-30", "effort": "hard", "amount": { "start": 0, "target": 2000, "unit": "$", "now": 0, "from": "2027-01-04" }, "boss": { "name": "The Rainy Day", "taunt": "It only comes when the jar is empty.", "art": "cloud", "from": "2027-01-04" } } ]
     },
     {
@@ -41,10 +41,10 @@
     },
     {
       "id": "miles", "title": "500-mile year", "subtitle": "One run at a time", "area": "training",
-      "steps": [ { "id": "miles.500", "title": "500 miles", "summary": "Every run counts.", "date": "2027-12-31", "effort": "epic", "finish": { "tags": ["run"], "miles": 500, "from": "2027-01-04" } } ]
+      "steps": [ { "id": "miles.500", "title": "500 miles", "summary": "Every run counts.", "date": "2027-12-31", "effort": "hard", "finish": { "tags": ["run"], "miles": 500, "from": "2027-01-04" } } ]
     },
     {
-      "id": "degree", "title": "Finish the degree", "subtitle": "One term at a time", "area": "study", "starts": "2027-01-04",
+      "id": "degree", "title": "Finish the degree", "subtitle": "One term at a time", "area": "study", "icon": "trophy", "theme": "night", "layout": "staircase", "starts": "2027-01-04",
       "steps": [
         { "id": "degree.1", "title": "Spring term", "summary": "Three courses.", "date": "2027-05-20", "done": false },
         { "id": "degree.2", "title": "Fall term", "summary": "Four courses.", "date": "2027-12-15", "done": false },
@@ -57,5 +57,5 @@
       "steps": [ { "id": "books.12", "title": "12 books", "summary": "Any kind.", "amount": { "start": 0, "target": 12, "unit": "books", "now": 0, "from": "2027-01-04" } } ]
     }
   ],
-  "rewards": [ { "id": "movie", "title": "Movie night", "coins": 300 } ]
+  "rewards": [ { "id": "movie", "title": "Movie night", "size": "small" } ]
 }

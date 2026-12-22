@@ -3,6 +3,7 @@ import SwiftUI
 /// Every goal at a glance, and each one's trail.
 struct TrailsView: View {
     @Environment(Game.self) private var game
+    @Environment(Stage.self) private var stage
     var wide: Bool
     /// The goal on screen, or nil for the overview.
     @State private var trail = Demo.argument("-goal")
@@ -18,7 +19,7 @@ struct TrailsView: View {
                 if let goal { page(goal, scroll) } else { overview(story) }
             }
         }
-        .sheet(isPresented: $adding) { GoalEditor(original: nil) }
+        .sheet(isPresented: $adding) { AddSheet(goalsOnly: true) }
         .sheet(item: $editing) { GoalEditor(original: $0) }
         .onAppear(perform: follow)
         .onChange(of: game.goalToShow) { follow() }
@@ -33,7 +34,7 @@ struct TrailsView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     chip("All goals", .map, on == nil) { trail = nil }.id("")
-                    ForEach(story) { g in chip(g.trail.title, Icon(g.trail.area), g.id == on) { trail = g.id; picked = nil }.id(g.id) }
+                    ForEach(story) { g in chip(g.trail.title, g.trail.face, g.id == on) { trail = g.id; picked = nil }.id(g.id) }
                 }
             }
             .onAppear { row.scrollTo(on ?? "", anchor: .center) }
@@ -57,12 +58,23 @@ struct TrailsView: View {
             Button { adding = true } label: { IconView(.plus, size: 22) }.buttonStyle(.pixel).accessibilityLabel("New goal")
         }
         if story.isEmpty { Text("Every goal becomes a trail. Start with something for this week, or something that takes years.").pixel(18).fixedSize(horizontal: false, vertical: true) }
+        if !story.isEmpty, stage.practice == nil {
+            Button { stage.startPractice() } label: {
+                HStack(spacing: 10) {
+                    IconView(.sun, size: 26)
+                    VStack(alignment: .leading, spacing: 0) { Text("See how it plays out").pixel(17, bold: true); Text("A practice run through your goals, days at a time").pixel(15, Theme.soft).multilineTextAlignment(.leading) }
+                    Spacer(minLength: 0)
+                }
+                .framed(Theme.inset, padding: 9).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).spot(.practice)
+        }
         ForEach(GoalState.Horizon.allCases, id: \.self) { h in
             let list = story.filter { $0.horizon == h }.sorted { ($0.end ?? Day(.max), $0.id) < ($1.end ?? Day(.max), $1.id) }
             if !list.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 8) { Text(h.title).pixel(18, bold: true, Theme.accent); Text(h.note).pixel(14, Theme.soft); Rectangle().fill(Theme.edge).frame(height: 2) }
                 let columns = wide ? [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)] : [GridItem(.flexible())]
-                LazyVGrid(columns: columns, spacing: 12) { ForEach(list) { g in GoalRow(goal: g) { trail = g.id; picked = nil }.framed() } }
+                LazyVGrid(columns: columns, spacing: 12) { ForEach(list) { g in GoalRow(goal: g) { trail = g.id; picked = nil }.framed().spot(.goals, if: g.id == stage.walk?.goal) } }
             }
         }
     }
@@ -100,20 +112,20 @@ struct TrailsView: View {
                 return Stop(id: "\(c.id)#\(i)", title: last ? c.chapter.title : quantity(whole ? v.rounded() : v, c.unit), note: last ? (c.finished ? "done" : c.date?.short ?? "") : "", done: c.finished || !last && c.progress >= f - 0.000_1, boss: last ? c.chapter.boss : nil, chapter: c.id)
             }
         }
-        return g.chapters.map { c in Stop(id: c.id, title: c.chapter.title, note: c.finished ? "done" : c.date.map { $0.year == game.today.year ? $0.short : "\($0.short), \(String($0.year))" } ?? "", done: c.status == .done, boss: c.chapter.boss, chapter: c.id) }
+        return g.chapters.map { c in Stop(id: c.id, title: c.chapter.title, note: c.finished ? "done" : c.status == .passed ? "missed" : c.date.map { $0.year == game.today.year ? $0.short : "\($0.short), \(String($0.year))" } ?? "", done: c.finished || c.status == .passed, boss: c.chapter.boss, chapter: c.id) }
     }
 
     func map(_ g: GoalState, _ current: ChapterState, tapped: @escaping () -> Void = {}) -> some View {
         let stops = stops(g), n = stops.count, h = TrailArt.height(n)
         let reached = stops.firstIndex { !$0.done } ?? n
         let bosses = Set(stops.indices.filter { stops[$0].boss != nil })
-        let art = TrailCache.map(g.trail.scenery, n, reached, bosses, Season(game.today))
+        let art = TrailCache.map(g.trail, n, reached, bosses, Season(game.today))
         return PixelImage(art)
             .overlay {
                 GeometryReader { geo in
                     let k = geo.size.width / CGFloat(TrailArt.width)
                     ForEach(Array(stops.enumerated()), id: \.element.id) { i, s in
-                        let p = TrailArt.stop(i, of: n), left = p.x > 90
+                        let p = TrailArt.stop(i, of: n, g.trail.layout ?? .winding), left = p.x > 90
                         Button { picked = s.chapter; tapped() } label: { label(s, left: left, on: s.chapter == current.id && (n == g.chapters.count || i == min(reached, n - 1))) }
                             .buttonStyle(.plain)
                             .frame(width: 88 * k, alignment: left ? .trailing : .leading)
@@ -147,9 +159,9 @@ struct TrailsView: View {
 
 @MainActor enum TrailCache {
     private static var key = "", art = PixelCanvas(1, 1)
-    static func map(_ id: String, _ n: Int, _ reached: Int, _ bosses: Set<Int>, _ season: Season) -> PixelCanvas {
-        let k = "\(id)\(n)\(reached)\(bosses.sorted())\(season)"
-        if k != key { key = k; art = TrailArt.draw(id, count: n, reached: reached, bosses: bosses, season: season) }
+    static func map(_ t: Trail, _ n: Int, _ reached: Int, _ bosses: Set<Int>, _ season: Season) -> PixelCanvas {
+        let layout = t.layout ?? .winding, k = "\(t.theme?.rawValue ?? t.area.rawValue)\(layout)\(n)\(reached)\(bosses.sorted())\(season)"
+        if k != key { key = k; art = TrailArt.draw(t.area, theme: t.theme, layout: layout, count: n, reached: reached, bosses: bosses, season: season) }
         return art
     }
 }
@@ -185,7 +197,10 @@ struct ChapterCard: View {
                 if let d = c.date { Text("\(d.short), \(String(d.year))").pixel(16, c.overdue ? Theme.accent : Theme.soft) }
             }
             if !c.chapter.summary.isEmpty { Text(c.chapter.summary).pixel(18).fixedSize(horizontal: false, vertical: true) }
-            if c.status != .done {
+            if c.status == .passed {
+                Text("This one's time went by, and that's all right. The trail goes on.").pixel(16, Theme.soft).fixedSize(horizontal: false, vertical: true)
+                Button("Count it anyway") { game.finish(c, true) }.buttonStyle(.pixelQuiet)
+            } else if c.status != .done {
                 if c.chapter.goal != .tap, !c.detail.isEmpty, c.chapter.boss == nil || c.chapter.boss?.needed ?? 0 > 0 {
                     PixelBar(value: c.progress)
                     Text(c.detail).pixel(16, Theme.soft)
@@ -207,7 +222,7 @@ struct ChapterCard: View {
                     if c.status == .done { Button("Not done yet") { game.finish(c, false) }.buttonStyle(.pixelQuiet) }
                     else { Button(c.chapter.boss == nil ? "Mark done" : "I did it!") { game.finish(c, true) }.buttonStyle(PixelButton(fill: Color(hex: 0x4B8A3C))) }
                 }
-                if c.status != .done && !fixedDate { Button("Move date") { date = (c.date ?? game.today).date(minute: 720); moving = true }.buttonStyle(.pixelQuiet) }
+                if c.status != .done && c.status != .passed && !fixedDate { Button("Move date") { date = (c.date ?? game.today).date(minute: 720); moving = true }.buttonStyle(.pixelQuiet) }
             }
             if moving {
                 DatePicker(selection: $date, displayedComponents: .date) { Text("New date").pixel(17) }

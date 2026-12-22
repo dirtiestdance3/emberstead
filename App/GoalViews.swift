@@ -43,7 +43,7 @@ struct GoalRow: View {
         let c = goal.current
         Button(action: action) {
             HStack(alignment: .top, spacing: 10) {
-                IconView(Icon(goal.trail.area), size: 26).padding(5).background { PixelRect().fill(Theme.color(goal.trail.area).opacity(0.28)) }
+                IconView(goal.trail.face, size: 26).padding(5).background { PixelRect().fill(Theme.color(goal.trail.area).opacity(0.28)) }
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(goal.trail.title).pixel(18, bold: true).multilineTextAlignment(.leading)
@@ -92,7 +92,7 @@ struct GoalsToday: View {
             }
         }
         .framed()
-        .sheet(isPresented: $adding) { GoalEditor(original: nil) }
+        .sheet(isPresented: $adding) { AddSheet(goalsOnly: true) }
     }
 }
 
@@ -111,7 +111,7 @@ struct DueSteps: View {
                     HStack(spacing: 10) {
                         Button { open = OpenStep(id: c.id) } label: {
                             HStack(spacing: 10) {
-                                IconView(c.chapter.boss == nil ? .flag : .crown, size: 30).padding(6).background { PixelRect().fill(Theme.color(goal.trail.area).opacity(0.28)) }
+                                IconView(c.chapter.boss == nil ? goal.trail.face : .crown, size: 30).padding(6).background { PixelRect().fill(Theme.color(goal.trail.area).opacity(0.28)) }
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(c.chapter.title).pixel(18, bold: true, c.finished ? Theme.soft : Theme.ink).strikethrough(c.finished, color: Theme.soft).multilineTextAlignment(.leading)
                                     Text([goal.trail.title, c.finished ? "done" : c.overdue ? c.when(game.today) : c.detail].filter { !$0.isEmpty }.joined(separator: " · ")).pixel(15, c.overdue ? Theme.accent : Theme.soft).multilineTextAlignment(.leading)
@@ -208,7 +208,7 @@ struct GoalsThisWeek: View {
                 ForEach(list, id: \.0.id) { g, w in
                     Button { game.goalToShow = g.id } label: {
                         HStack(spacing: 8) {
-                            IconView(Icon(g.trail.area), size: 20)
+                            IconView(g.trail.face, size: 20)
                             Text(g.trail.title).pixel(17, bold: true).multilineTextAlignment(.leading)
                             Spacer(minLength: 4)
                             PixelBar(value: Double(w.done) / Double(w.planned), fill: Theme.color(g.trail.area), height: 10).frame(width: 70)
@@ -261,7 +261,7 @@ struct YearPage: View {
                 Button { game.goalToShow = g.id } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
-                            IconView(Icon(g.trail.area), size: 18)
+                            IconView(g.trail.face, size: 18)
                             Text(g.trail.title).pixel(16, bold: true).lineLimit(1)
                             Spacer(minLength: 4)
                             Text(note(g, last)).pixel(14, Theme.soft)

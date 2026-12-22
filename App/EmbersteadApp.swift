@@ -2,21 +2,49 @@ import SwiftUI
 
 @main
 struct EmbersteadApp: App {
-    @State private var game = Game()
+    @State private var stage = Stage()
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(game)
-                .task { await game.wake() }
-                .onChange(of: phase) { _, new in if new == .active { Task { await game.wake() } } }
+            StageView()
+                .environment(stage)
+                .task { await stage.home.wake() }
+                .onChange(of: phase) { _, new in
+                    if new == .active { stage.returned(); Task { await stage.home.wake() } }
+                    #if os(macOS)
+                    if new != .active { stage.left() }
+                    #else
+                    if new == .background { stage.left() }
+                    #endif
+                }
                 .tint(Theme.accent)
         }
         #if os(macOS)
         .defaultSize(width: 1080, height: 820)
         #endif
     }
+}
+
+/// The opening, the welcome or the game itself, and the music that goes with each.
+struct StageView: View {
+    @Environment(Stage.self) private var stage
+    var body: some View {
+        let game = stage.game
+        ZStack {
+            RootView().id(stage.practice != nil)
+            if stage.opening != .none {
+                OpeningView(short: stage.opening == .short) { withAnimation(.easeInOut(duration: 0.7)) { stage.opening = .none } }.transition(.opacity).zIndex(1)
+            }
+        }
+        .environment(game)
+        #if DEBUG && os(macOS)
+        .task { await Snapshot.take { stage.music.playing?.title ?? "none" } }
+        #endif
+        .onAppear { stage.music.play(track) }
+        .onChange(of: track) { stage.music.play(track) }
+    }
+    var track: Chiptune.Track { stage.opening != .none || !stage.game.profile.onboarded || stage.music.dreams > 0 ? .clouds : stage.game.state.gloom >= 2 ? .embers : .onward }
 }
 
 enum Tab: String, CaseIterable, Identifiable {
@@ -32,12 +60,37 @@ enum Tab: String, CaseIterable, Identifiable {
 
 struct RootView: View {
     @Environment(Game.self) private var game
+    @Environment(Stage.self) private var stage
     @Environment(\.scenePhase) private var phase
     @State private var tab = Demo.argument("-tab").flatMap(Tab.init(rawValue:)) ?? .today
 
     var body: some View {
         pages
             .background(Theme.paper.ignoresSafeArea())
+            // When the cottage fades, so does everything around it.
+            .saturation([1, 0.8, 0.45, 0.2][game.state.gloom])
+            .animation(.easeInOut(duration: 1.2), value: game.state.gloom)
+            .overlayPreferenceValue(SpotKey.self) { spots in
+                if let w = stage.walk {
+                    GeometryReader { geo in
+                        TourView(walk: w, target: w.stop.spot.flatMap { spots[$0.rawValue] }.map { geo[$0] }, tab: spots["tab." + w.stop.tab].map { geo[$0] }, size: geo.size) { n in
+                            stage.walk?.at += n
+                        } end: { whole in
+                            stage.walk = nil; tab = .today; game.finishTour(whole)
+                        }
+                    }
+                }
+            }
+            .overlay { if game.setback, stage.opening == .none, stage.walk == nil { SetbackView { game.faceSetback(); tab = .today } } }
+            .task(id: firstGoal) {
+                // The first goal is made: once the sheet is out of the way, the coach steps in.
+                guard let g = firstGoal else { return }
+                try? await Task.sleep(for: .seconds(0.9))
+                if !Task.isCancelled { stage.showAround(game, goal: game.state.story.first { $0.id == g }) }
+            }
+            .onChange(of: stage.walk?.at) { follow() }
+            // `-tour 5` opens on the fifth stop, for screenshots.
+            .onAppear { if game.isDemo, let n = Demo.argument("-tour").flatMap({ Int($0) }) { stage.showAround(game, goal: nil); if var w = stage.walk { w.at = min(max(0, n - 1), w.stops.count - 1); stage.walk = w } } }
             .overlay { if let c = game.celebrations.first { CelebrationView(item: c) { game.celebrations.removeFirst() } } }
             .overlay(alignment: .top) { if let n = game.notice { NoticeView(text: n) { game.notice = nil } } }
             .task {
@@ -57,16 +110,25 @@ struct RootView: View {
             .onChange(of: game.goalToShow) { if game.goalToShow != nil { tab = .trails } }
             .modifier(AskAboutRoutine())
     }
+    /// The goal that starts the tour, when it's time for one.
+    var firstGoal: String? {
+        guard game.profile.onboarded, !game.profile.toured, stage.opening == .none, stage.practice == nil, stage.walk == nil, game.celebrations.isEmpty, !game.setback else { return nil }
+        return game.state.story.last { $0.id.hasPrefix("goal.") }?.id
+    }
+    func follow() {
+        guard let t = stage.walk.flatMap({ Tab(rawValue: $0.stop.tab) }) else { return }
+        if t == .trails { game.goalToShow = "" }
+        tab = t
+    }
     var pages: some View {
         GeometryReader { geo in
             let wide = geo.size.width >= 760
-            Group {
+            VStack(spacing: 0) {
+                if stage.practice != nil { PracticeBar() }
                 if !game.profile.onboarded { WelcomeView() }
                 else if wide {
                     HStack(spacing: 0) { SideBar(tab: $tab); screen(wide: true) }
-                } else {
-                    VStack(spacing: 0) { screen(wide: false); BottomBar(tab: $tab) }
-                }
+                } else { screen(wide: false); BottomBar(tab: $tab) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -98,6 +160,7 @@ struct BottomBar: View {
                     .frame(maxWidth: .infinity).padding(.top, 9).padding(.bottom, 4)
                     .contentShape(Rectangle())
                 }
+                .tabSpot(t)
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(t == tab ? .isSelected : [])
             }
@@ -114,7 +177,7 @@ struct SideBar: View {
     @Binding var tab: Tab
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Emberstead").pixel(26, bold: true, Theme.accent).padding(.horizontal, 10).padding(.vertical, 12)
+            HStack { Text("Emberstead").pixel(26, bold: true, Theme.accent).lineLimit(1).minimumScaleFactor(0.7); Spacer(minLength: 0); MusicButton() }.padding(.leading, 10).padding(.vertical, 8)
             ForEach(Array(Tab.allCases.enumerated()), id: \.element) { i, t in
                 Button { tab = t } label: {
                     HStack(spacing: 10) {
@@ -126,6 +189,7 @@ struct SideBar: View {
                     .background { if t == tab { PixelRect().fill(Theme.button) } }
                     .contentShape(Rectangle())
                 }
+                .tabSpot(t)
                 .buttonStyle(.plain)
                 .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
                 .accessibilityAddTraits(t == tab ? .isSelected : [])
@@ -137,7 +201,7 @@ struct SideBar: View {
                 Text("Level \(game.state.level.number)").pixel(16)
                 PixelBar(value: game.state.level.fraction, fill: Theme.gold)
             }
-            .framed(Theme.inset)
+            .framed(Theme.inset).spot(.stats)
         }
         .padding(12).frame(width: 206)
         .background(Theme.card)
@@ -201,3 +265,19 @@ struct AskAboutRoutine: ViewModifier {
             .onChange(of: game.pendingRoutine?.id) { asking = game.pendingRoutine }
     }
 }
+
+#if DEBUG && os(macOS)
+/// `-snap <file.png>` draws the window into a file and quits, for checking the Mac version
+/// without screen recording. `-snapAfter` is how many seconds to wait first.
+@MainActor enum Snapshot {
+    static func take(_ music: () -> String) async {
+        guard let path = Demo.argument("-snap") else { return }
+        try? await Task.sleep(for: .seconds(Demo.argument("-snapAfter").flatMap { Double($0) } ?? 2.5))
+        print("music playing:", music())
+        guard let view = NSApp.windows.first(where: \.isVisible)?.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        exit(0)
+    }
+}
+#endif

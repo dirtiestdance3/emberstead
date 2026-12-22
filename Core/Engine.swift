@@ -44,7 +44,9 @@ public struct Bounty: Identifiable, Hashable, Sendable {
 }
 
 public struct ChapterState: Identifiable, Hashable, Sendable {
-    public enum Status: Sendable { case done, current, ahead }
+    public enum Status: Sendable { case done, current, ahead
+        /// Its time ran out. The trail goes on without it, and it earns nothing.
+        case passed }
     public var chapter: Chapter
     public var date: Day?
     public var status: Status
@@ -74,6 +76,7 @@ public struct ChapterState: Identifiable, Hashable, Sendable {
     public func when(_ today: Day) -> String {
         guard let date else { return "" }
         if finished { return "done" }
+        if status == .passed { return "missed" }
         return away(date - today)
     }
 }
@@ -134,9 +137,9 @@ public struct GoalState: Identifiable, Sendable {
         end = chapters.last?.date.map { max($0, dates.max()!) }
         let known = trail.starts ?? chapters.compactMap(\.chapter.start).min() ?? began
         start = dates.min().map { min(known, $0) } ?? known
-        let done = !chapters.isEmpty && chapters.allSatisfy(\.finished)
+        let done = chapters.contains(where: \.finished) && chapters.allSatisfy { $0.finished || $0.status == .passed }
         horizon = done ? .finished : end.map { $0 - today <= 42 ? .soon : $0 - today <= 183 ? .season : .long } ?? .open
-        let part = chapters.reduce(0) { $0 + ($1.finished ? 1 : $1.status == .current ? $1.progress : 0) }
+        let part = chapters.reduce(0) { $0 + ($1.finished || $1.status == .passed ? 1 : $1.status == .current ? $1.progress : 0) }
         progress = chapters.isEmpty ? 0 : part / Double(chapters.count)
     }
     public func isFed(by b: Block, on day: Day) -> Bool {
@@ -193,6 +196,12 @@ public struct GameState: Sendable {
     public var restTokens = 0
     /// 0 fresh, 3 badly wilted: how many days in a row were missed just before today.
     public var wilt = 0
+    /// How the homestead is doing, 0 to 100, and what that looks like: 0 bright to 3 cold.
+    public var health = 100
+    public var gloom: Int { Vigor.gloom(health) }
+    /// Goal steps past their date. They hold the homestead back until they're done or moved.
+    public var late: [ChapterState] = []
+    public var cottage = Cottage.State()
     public var areaXP: [Area: Int] = [:]
     public var areaStreak: [Area: Int] = [:]
     public var status: [Day: DayStatus] = [:]
@@ -355,9 +364,9 @@ public struct Engine: Sendable {
                         if ch.goal == .tap { c.have = t; c.need = need; c.start = boss.from }
                     }
                 }
-                c.status = c.finished ? .done : foundCurrent ? .ahead : .current
+                c.status = c.finished ? .done : isOver(ch) ? .passed : foundCurrent ? .ahead : .current
                 if c.status == .current { foundCurrent = true }
-                c.overdue = !c.finished && (c.date.map { $0 < today } ?? false)
+                c.overdue = !c.finished && c.status != .passed && (c.date.map { $0 < today } ?? false)
                 pace(&c)
                 return c
             }
@@ -365,6 +374,13 @@ public struct Engine: Sendable {
         }
     }
 
+    /// True once the only days that could finish a step are behind us.
+    private func isOver(_ c: Chapter) -> Bool {
+        switch c.goal {
+        case .quests(_, _, _, let to), .total(_, _, _, _, let to): to < today
+        default: false
+        }
+    }
     struct Evidence { var day: Day, tag: String, area: Area, minutes: Double, miles: Double }
 
     /// How far along a step is, from what was checked off or logged.
@@ -390,11 +406,11 @@ public struct Engine: Sendable {
                 d = d + 1
             }
             count(Double(run), Double(days)); if best >= days { c.finished = true }
-            c.unit = "days"; c.detail = "\(run) of \(days) days in a row"
+            c.unit = "days"; c.detail = "\(c.finished ? days : run) of \(days) days in a row"
         case .weeks(let tags, let per, let weeks, let from):
             let by = Dictionary(grouping: all.filter { $0.day >= from && tags.contains($0.tag) }, by: { $0.day.weekStart }).mapValues(\.count)
             count(Double(by.values.filter { $0 >= per }.count), Double(weeks))
-            c.unit = "weeks"; c.detail = "\(Int(c.have)) of \(weeks) good weeks"
+            c.unit = "weeks"; c.detail = "\(min(weeks, Int(c.have))) of \(weeks) good weeks"
             c.note = "\(min(per, by[today.weekStart] ?? 0)) of \(per) this week"
         case .amount(let start, let target, let unit, _):
             let now = readings.last?.value ?? start, span = target - start
@@ -408,7 +424,7 @@ public struct Engine: Sendable {
 
     /// Compares how far along a step is with how much of its time has passed.
     private func pace(_ c: inout ChapterState) {
-        guard !c.finished, let end = c.date, let start = c.start, end > start, today >= start else { return }
+        guard !c.finished, c.status != .passed, let end = c.date, let start = c.start, end > start, today >= start else { return }
         var done = c.progress, left = c.need - c.have, unit = c.unit, whole = true
         switch c.chapter.goal {
         case .tap:
@@ -482,16 +498,21 @@ public struct Engine: Sendable {
                 if w.area == .study { g.totalStudyMinutes += Int(Double(w.minutes) * v) }
                 if v >= 1 { g.questsDone += 1 }
             case .buy(_, let cost), .redeem(_, let cost, _): coins -= cost
+            case .tend(_, _, _, let c): coins += c
             default: break
             }
         }
 
         var streak = 0, lost = 0, back = 0, kept = 0, tokens = 1, missedRun = 0
         var areaRun: [Area: Int] = [:]
+        let chores = Cottage.chores(journal)
+        var health = 100, dawn = 100
         var d = began
         while d <= today {
             let s = d == today ? g.todaySummary : summary(d)
             g.status[d] = s.status
+            dawn = health
+            health = min(100, max(0, health + Vigor.change(s.status, done: s.doneCount, chores: chores[d] ?? 0)))
             switch s.status {
             case .kept:
                 streak += 1; kept += 1; missedRun = 0
@@ -530,6 +551,12 @@ public struct Engine: Sendable {
         }
 
         g.xp = xp; g.coins = max(0, coins); g.level = Level(xp: xp)
+
+        // Only what slipped on your watch: not dates from before you moved in.
+        g.late = g.story.flatMap(\.chapters).filter { c in c.overdue && c.isByHand && c.date.map { today - $0 <= 30 && $0 >= began } ?? false }
+        let most = 100 - min(40, g.late.count * 10)
+        g.health = min(health, most)
+        g.cottage = Cottage.state(journal, today: today, questsDone: g.todaySummary.doneCount, dawnGloom: Vigor.gloom(min(dawn, most)), level: g.level.number)
         return g
     }
 }

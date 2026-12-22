@@ -27,5 +27,5 @@
       ]
     }
   ],
-  "rewards": [ { "title": "Movie night", "coins": 300 } ]
+  "rewards": [ { "title": "Movie night", "size": "small" } ]
 }

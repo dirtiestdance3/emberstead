@@ -15,7 +15,7 @@ struct CalendarView: View {
 
     var body: some View {
         Page(maxWidth: wide ? 980 : 720) {
-            PixelSegments(options: Span.allCases.map { ($0, $0.rawValue) }, selection: $span)
+            PixelSegments(options: Span.allCases.map { ($0, $0.rawValue) }, selection: $span).spot(.calendar)
             HStack {
                 Button { step(-1) } label: { Text("‹").pixel(24, bold: true) }.buttonStyle(.pixelQuiet).accessibilityLabel("Previous \(span.rawValue.lowercased())")
                 Spacer()
@@ -108,7 +108,7 @@ struct CalendarView: View {
             ForEach(shown) { q in
                 Button { open = OpenQuest(block: q.block, day: d) } label: {
                     HStack(spacing: 8) {
-                        IconView(Icon(q.block.area), size: 20)
+                        IconView(q.block.face, size: 20)
                         Text(q.block.title).pixel(17, q.done ? Theme.soft : Theme.ink).strikethrough(q.done).multilineTextAlignment(.leading)
                         Spacer(minLength: 4)
                         Text(q.block.start.map(clock) ?? "").pixel(15, Theme.soft).monospacedDigit()

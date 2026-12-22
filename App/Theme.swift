@@ -235,13 +235,22 @@ struct SectionTitle: View {
 struct Page<Content: View>: View {
     var maxWidth: CGFloat = 720
     @ViewBuilder var content: Content
+    @Environment(Stage.self) private var stage: Stage?
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) { content }
-                .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 28)
-                .frame(maxWidth: maxWidth)
-                .frame(maxWidth: .infinity)
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) { content }
+                    .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 28)
+                    .frame(maxWidth: maxWidth)
+                    .frame(maxWidth: .infinity)
+            }
+            .background(Theme.paper)
+            // During the tour, bring what the coach is talking about into view.
+            .task(id: stage?.walk?.at) {
+                guard let s = stage?.walk?.stop.spot else { return }
+                try? await Task.sleep(for: .seconds(0.05))
+                withAnimation(.easeInOut(duration: 0.3)) { scroll.scrollTo(s, anchor: UnitPoint(x: 0.5, y: 0.2)) }
+            }
         }
-        .background(Theme.paper)
     }
 }

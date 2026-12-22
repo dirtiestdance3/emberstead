@@ -68,7 +68,7 @@ public struct Routine: Hashable, Sendable {
         func item(_ b: Block) -> JSONText {
             var f: [JSONText.Field] = []
             func put(_ k: String, _ v: JSONText?) { if let v { f.append(.init(k, v)) } }
-            put("id", .string(b.id)); put("title", .string(b.title)); put("area", .string(Routine.areaNames[b.area]!))
+            put("id", .string(b.id)); put("title", .string(b.title)); put("area", .string(Routine.areaNames[b.area]!)); put("icon", b.icon.map { .string($0) })
             if !b.isQuest { put("quest", .bool(false)) }
             switch b.repeats {
             case .weekly(let d):
@@ -130,9 +130,9 @@ public struct Routine: Hashable, Sendable {
             .init("items", .array(items.map(item))),
             .init("goals", .array(goals.map { t in
                 .object([.init("id", .string(t.id)), .init("title", .string(t.title)), .init("subtitle", .string(t.subtitle)),
-                         .init("area", .string(Routine.areaNames[t.area]!))] + (t.starts.map { [.init("starts", Routine.date($0))] } ?? []) + [.init("steps", .array(t.chapters.map(step)))])
+                         .init("area", .string(Routine.areaNames[t.area]!))] + [("icon", t.icon), ("theme", t.theme?.rawValue), ("layout", t.layout?.rawValue)].compactMap { k, v in v.map { .init(k, .string($0)) } } + (t.starts.map { [.init("starts", Routine.date($0))] } ?? []) + [.init("steps", .array(t.chapters.map(step)))])
             })),
-            .init("rewards", .array(rewards.map { .object([.init("id", .string($0.id)), .init("title", .string($0.title)), .init("coins", n($0.cost))]) })),
+            .init("rewards", .array(rewards.map { .object([.init("id", .string($0.id)), .init("title", .string($0.title)), .init("size", .string($0.size.rawValue))]) })),
         ])
     }
 
@@ -257,6 +257,11 @@ public struct Routine: Hashable, Sendable {
                 bad("\(p).\(k)[\(i)]", "Everything in \"\(k)\" should be text in quotes."); return nil
             }.filter { !$0.isEmpty }
         }
+        mutating func icon(_ j: JSONText, _ p: String) -> String? {
+            guard let s = string(j, "icon", p)?.lowercased() else { return nil }
+            if Icon.choices.contains(where: { $0.rawValue == s }) { return s }
+            bad(p + ".icon", "\"\(s)\" isn't an icon. Use one of: \(Icon.choices.map(\.rawValue).joined(separator: ", "))."); return nil
+        }
         mutating func area(_ j: JSONText, _ k: String, _ p: String) -> Area? {
             guard let s = string(j, k, p, need: true) else { return nil }
             return area(named: s, p + "." + k)
@@ -345,8 +350,11 @@ public struct Routine: Hashable, Sendable {
             var steps = Set<String>()
             for (i, x) in goals.enumerated() {
                 let p = "goals[\(i)]", old = before("goals").first { $0.id == gids[i] }
-                guard let x = fields(x, p, "A goal", ["id", "title", "subtitle", "area", "starts", "steps"]) else { continue }
+                guard let x = fields(x, p, "A goal", ["id", "title", "subtitle", "area", "icon", "theme", "layout", "starts", "steps"]) else { continue }
                 var t = Trail(id: gids[i], title: string(x, "title", p, need: true) ?? "", subtitle: string(x, "subtitle", p) ?? "", area: area(x, "area", p) ?? .play, chapters: [], starts: date(x["starts"], p + ".starts"))
+                t.icon = icon(x, p)
+                if let s = string(x, "theme", p) { t.theme = TrailTheme(rawValue: s.lowercased()); if t.theme == nil { bad(p + ".theme", "\"\(s)\" isn't a theme. Use one of: \(TrailTheme.allCases.map(\.rawValue).joined(separator: ", ")).") } }
+                if let s = string(x, "layout", p) { t.layout = TrailLayout(rawValue: s.lowercased()); if t.layout == nil { bad(p + ".layout", "\"\(s)\" isn't a layout. Use one of: \(TrailLayout.allCases.map(\.rawValue).joined(separator: ", ")).") } }
                 let list = self.list(x, "steps", p) ?? []
                 if list.isEmpty { bad(p, "A goal needs at least one step.") }
                 var ob: [JSONText] = []; if case .array(let a)? = old?["steps"] { ob = a }
@@ -363,9 +371,11 @@ public struct Routine: Hashable, Sendable {
             let rewards = list(j, "rewards", "") ?? [], rids = identify(rewards, "rewards", base: before("rewards"))
             for (i, x) in rewards.enumerated() {
                 let p = "rewards[\(i)]"
-                guard let x = fields(x, p, "A reward", ["id", "title", "coins"]) else { continue }
-                if x["coins"] == nil { bad(p, "A reward needs \"coins\".") }
-                r.rewards.append(RealReward(id: rids[i], title: string(x, "title", p, need: true) ?? "", cost: whole(x, "coins", p, 1...1_000_000) ?? 1))
+                guard let x = fields(x, p, "A reward", ["id", "title", "size", "coins"]) else { continue }
+                // "coins" is how sizes were written at first.
+                var size = whole(x, "coins", p, 1...1_000_000).map { Treat(cost: $0) } ?? .small
+                if let s = string(x, "size", p) { if let t = Treat(rawValue: s.lowercased()) { size = t } else { bad(p + ".size", "\"\(s)\" isn't a size. Use small, medium or big.") } }
+                r.rewards.append(RealReward(id: rids[i], title: string(x, "title", p, need: true) ?? "", size: size))
             }
             r.rewards.sort { ($0.cost, $0.id) < ($1.cost, $1.id) }
             return r
@@ -415,7 +425,7 @@ public struct Routine: Hashable, Sendable {
         }
 
         mutating func item(_ j: JSONText, _ id: String, _ p: String) -> Block? {
-            guard let x = fields(j, p, "An item", ["id", "title", "area", "quest", "days", "date", "everyDays", "startingOn", "monthlyOn", "firstOfMonth",
+            guard let x = fields(j, p, "An item", ["id", "title", "area", "icon", "quest", "days", "date", "everyDays", "startingOn", "monthlyOn", "firstOfMonth",
                                                   "time", "ends", "effort", "keepsStreak", "notes", "steps", "rounds", "minutes", "miles", "health", "tag", "from", "until", "skip"]) else { return nil }
             let title = string(x, "title", p, need: true), area = area(x, "area", p), rep = repeats(x, p)
             let quest = bool(x, "quest", p) ?? true
@@ -425,7 +435,7 @@ public struct Routine: Hashable, Sendable {
                 if let start { let s = start % 1440; end = start + (e > s ? e - s : e - s + 1440) } else if x["time"] == nil { bad(p + ".ends", "\"ends\" needs a \"time\" to start from.") }
             }
             var effort = Effort.easy
-            if let s = string(x, "effort", p) { if let e = Effort(rawValue: s.lowercased()) { effort = e } else { bad(p + ".effort", "\"\(s)\" isn't an effort. Use easy, medium, hard or epic.") } }
+            if let s = string(x, "effort", p) { if let e = Effort(named: s) { effort = e } else { bad(p + ".effort", "\"\(s)\" isn't an effort. Use easy, medium or hard.") } }
             var role: Role?
             if bool(x, "keepsStreak", p) == true, let area {
                 role = area == .training ? .training : area == .study ? .study : nil
@@ -448,7 +458,7 @@ public struct Routine: Hashable, Sendable {
             let miles = number(x, "miles", p, 0...500) ?? 0, tag = string(x, "tag", p) ?? (area == .study ? "study" : ""), notes = string(x, "notes", p) ?? "", steps = strings(x, "steps", p) ?? []
             guard let title, let area, let rep else { return nil }
             return Block(id: id, title: title, detail: notes, start: start, end: end, area: area, isQuest: quest, effort: effort, repeats: rep, from: from, until: until,
-                         steps: steps, target: rounds, minutes: minutes ?? 0, miles: miles, role: role, health: health, tag: tag, skip: Set(skip).sorted())
+                         steps: steps, target: rounds, minutes: minutes ?? 0, miles: miles, role: role, health: health, tag: tag, skip: Set(skip).sorted(), icon: icon(x, p))
         }
 
         mutating func step(_ j: JSONText, _ id: String, _ p: String, _ done: inout Set<String>, _ now: inout [String: Double]) -> Chapter? {
@@ -483,7 +493,7 @@ public struct Routine: Hashable, Sendable {
                 now[id] = number(a, "now", q, any) ?? start
             }
             var effort: Effort?
-            if let s = string(x, "effort", p) { effort = Effort(rawValue: s.lowercased()); if effort == nil { bad(p + ".effort", "\"\(s)\" isn't an effort. Use easy, medium, hard or epic.") } }
+            if let s = string(x, "effort", p) { effort = Effort(named: s); if effort == nil { bad(p + ".effort", "\"\(s)\" isn't an effort. Use easy, medium or hard.") } }
             if bool(x, "done", p) == true { done.insert(id) }
             var boss: Boss?
             if let b = fields(x["boss"], p + ".boss", "\"boss\"", ["name", "taunt", "art", "from", "studyHours", "tags", "times", "unit"]) {
