@@ -18,6 +18,10 @@ struct QuestRow: View {
                         Text(b.title).pixel(18, bold: true, quest.done ? Theme.soft : Theme.ink).strikethrough(quest.done, color: Theme.soft)
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         Text(meta).pixel(15, Theme.soft).multilineTextAlignment(.leading)
+                        if !quest.done, let g = game.goals(for: b, on: day).first {
+                            HStack(spacing: 4) { IconView(.flag, size: 14); Text(g.trail.title).pixel(14, Theme.accent).lineLimit(1) }
+                                .accessibilityElement(children: .ignore).accessibilityLabel("Toward \(g.trail.title)")
+                        }
                         if b.target > 1 {
                             HStack(spacing: 4) { ForEach(0..<b.target, id: \.self) { i in PixelRect(step: 2).fill(i < quest.count ? Theme.leaf : Theme.inset).frame(width: 26, height: 9) } }
                                 .padding(.top, 2)
@@ -127,6 +131,14 @@ struct QuestDetail: View {
                     }
                     if q.started && block.target > 1 { Button("Start over") { game.set(q, on: day, to: 0) }.buttonStyle(.pixelQuiet) }
                 }
+            }
+            let goals = game.goals(for: block, on: day)
+            if !goals.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionTitle("Moves forward")
+                    ForEach(goals) { g in GoalRow(goal: g) { dismiss(); game.goalToShow = g.id } }
+                }
+                .framed()
             }
             SectionTitle("Change it")
             HStack {
@@ -251,7 +263,7 @@ struct QuestEditor: View {
         if original == nil, n.role != nil || n.area == .study {
             n.minutes = timed ? max(15, (n.end ?? 0) - (n.start ?? 0)) : 30
         }
-        if original == nil { n.from = frequency == .weekly ? game.today : nil; n.tag = n.area == .study ? "study" : "custom" }
+        if original == nil { n.from = frequency == .weekly ? game.today : nil; n.tag = n.area == .study ? "study" : "" }
         game.save(n, replacing: original); dismiss()
     }
 }

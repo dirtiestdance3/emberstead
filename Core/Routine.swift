@@ -451,7 +451,6 @@ public struct Routine: Hashable, Sendable {
                          steps: steps, target: rounds, minutes: minutes ?? 0, miles: miles, role: role, health: health, tag: tag, skip: Set(skip).sorted())
         }
 
-        static let art = ["giant", "warden", "tangle", "beast", "cloud", "watcher", "locksmith", "keeper"]
         mutating func step(_ j: JSONText, _ id: String, _ p: String, _ done: inout Set<String>, _ now: inout [String: Double]) -> Chapter? {
             guard let x = fields(j, p, "A step", ["id", "title", "summary", "date", "effort", "finish", "amount", "done", "boss"]) else { return nil }
             var goal = Chapter.Goal.tap
@@ -489,8 +488,8 @@ public struct Routine: Hashable, Sendable {
             var boss: Boss?
             if let b = fields(x["boss"], p + ".boss", "\"boss\"", ["name", "taunt", "art", "from", "studyHours", "tags", "times", "unit"]) {
                 let q = p + ".boss", name = string(b, "name", q, need: true) ?? ""
-                var art = Check.art[Int(name.unicodeScalars.reduce(0) { ($0 &* 31 &+ $1.value) % 1009 }) % Check.art.count]
-                if let a = string(b, "art", q) { if Check.art.contains(a) { art = a } else { bad(q + ".art", "\"\(a)\" isn't a boss drawing. Use one of: \(Check.art.joined(separator: ", ")).") } }
+                var art = BossArt.all[Int(name.unicodeScalars.reduce(0) { ($0 &* 31 &+ $1.value) % 1009 }) % BossArt.all.count]
+                if let a = string(b, "art", q) { if BossArt.all.contains(a) { art = a } else { bad(q + ".art", "\"\(a)\" isn't a boss drawing. Use one of: \(BossArt.all.joined(separator: ", ")).") } }
                 let from = date(b["from"], q + ".from") ?? today, tags = strings(b, "tags", q) ?? []
                 if let h = number(b, "studyHours", q, 0.5...10_000) {
                     if !tags.isEmpty { bad(q, "Use either \"studyHours\" or \"tags\" with \"times\", not both.") }

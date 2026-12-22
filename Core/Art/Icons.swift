@@ -56,6 +56,7 @@ public enum Icon: String, CaseIterable, Sendable {
 /// Story bosses, 44 pixels square.
 public enum BossArt {
     public static let size = 44
+    public static let all = ["giant", "warden", "tangle", "beast", "cloud", "watcher", "locksmith", "keeper"]
     static let ink: RGB = 0x2E1B24
 
     public static func draw(_ id: String, frame: Int = 0, defeated: Bool = false) -> PixelCanvas {

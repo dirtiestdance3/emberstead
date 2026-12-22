@@ -35,10 +35,29 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @State private var tab = Demo.argument("-tab").flatMap(Tab.init(rawValue:)) ?? .today
 
-    @State private var asking: Game.PendingRoutine?
-
     var body: some View {
-        @Bindable var game = game
+        pages
+            .background(Theme.paper.ignoresSafeArea())
+            .overlay { if let c = game.celebrations.first { CelebrationView(item: c) { game.celebrations.removeFirst() } } }
+            .overlay(alignment: .top) { if let n = game.notice { NoticeView(text: n) { game.notice = nil } } }
+            .task {
+                // Keep the clock, light and Now card current while the app is open.
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(60))
+                    await game.wake()
+                }
+            }
+            .task {
+                // Notice edits to the routine file within a few seconds.
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(3))
+                    if phase != .background { await game.glanceAtRoutine() }
+                }
+            }
+            .onChange(of: game.goalToShow) { if game.goalToShow != nil { tab = .trails } }
+            .modifier(AskAboutRoutine())
+    }
+    var pages: some View {
         GeometryReader { geo in
             let wide = geo.size.width >= 760
             Group {
@@ -50,30 +69,6 @@ struct RootView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .background(Theme.paper.ignoresSafeArea())
-        .overlay { if let c = game.celebrations.first { CelebrationView(item: c) { game.celebrations.removeFirst() } } }
-        .alert(asking.map { "Load “\($0.name)”?" } ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { p in
-            Button("Load it") { Task { await game.acceptRoutine() } }
-            Button("Keep my current routine", role: .cancel) { Task { await game.declineRoutine() } }
-        } message: { p in
-            Text("This routine changes a lot: \(p.summary.text). It takes effect today. What you've already done keeps its XP" + (game.sync.folderName == nil ? "." : ", and a copy of your current routine is saved in Earlier Routines."))
-        }
-        .onChange(of: game.pendingRoutine?.id) { asking = game.pendingRoutine }
-        .overlay(alignment: .top) { if let n = game.notice { NoticeView(text: n) { game.notice = nil } } }
-        .task {
-            // Keep the clock, light and Now card current while the app is open.
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(60))
-                await game.wake()
-            }
-        }
-        .task {
-            // Notice edits to the routine file within a few seconds.
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
-                if phase != .background { await game.glanceAtRoutine() }
-            }
         }
     }
     @ViewBuilder func screen(wide: Bool) -> some View {
@@ -188,5 +183,21 @@ struct CelebrationView: View {
             .framed(padding: 22).padding(24).frame(maxWidth: 420)
         }
         .accessibilityAddTraits(.isModal)
+    }
+}
+
+/// Asks before a file replaces most of the routine.
+struct AskAboutRoutine: ViewModifier {
+    @Environment(Game.self) private var game
+    @State private var asking: Game.PendingRoutine?
+    func body(content: Content) -> some View {
+        content
+            .alert(asking.map { "Load “\($0.name)”?" } ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { p in
+                Button("Load it") { Task { await game.acceptRoutine() } }
+                Button("Keep my current routine", role: .cancel) { Task { await game.declineRoutine() } }
+            } message: { p in
+                Text("This routine changes a lot: \(p.summary.text). It takes effect today. What you've already done keeps its XP" + (game.sync.folderName == nil ? "." : ", and a copy of your current routine is saved in Earlier Routines."))
+            }
+            .onChange(of: game.pendingRoutine?.id) { asking = game.pendingRoutine }
     }
 }

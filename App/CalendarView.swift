@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// Day, week and month pages over the same plan.
+/// Day, week, month and year pages over the same plan.
 struct CalendarView: View {
-    enum Span: String, CaseIterable { case day = "Day", week = "Week", month = "Month" }
+    enum Span: String, CaseIterable { case day = "Day", week = "Week", month = "Month", year = "Year" }
     @Environment(Game.self) private var game
     var wide: Bool
     @State private var span = Demo.argument("-view").flatMap(Span.init(rawValue:)) ?? .week
     @State private var picked: Day?
     @State private var filter: Area?
     @State private var open: OpenQuest?
+    @State private var step: OpenStep?
 
     var day: Day { picked ?? game.today }
 
@@ -30,8 +31,10 @@ struct CalendarView: View {
             case .day: DayPage(day: day) { open = OpenQuest(block: $0, day: day) }
             case .week: week
             case .month: month
+            case .year: YearPage(year: day.year, filter: filter)
             }
         }
+        .sheet(item: $step) { StepSheet(id: $0.id) }
         .sheet(item: $open) { QuestDetail(block: $0.block, day: $0.day) }
     }
 
@@ -40,6 +43,7 @@ struct CalendarView: View {
         case .day: day == game.today ? "Today, \(day.short)" : "\(day.weekdayShort), \(day.short)"
         case .week: "\(day.weekStart.short) – \((day.weekStart + 6).short)"
         case .month: "\(day.monthName) \(String(day.year))"
+        case .year: String(day.year)
         }
     }
     func step(_ n: Int) {
@@ -47,6 +51,7 @@ struct CalendarView: View {
         case .day: picked = day + n
         case .week: picked = day + 7 * n
         case .month: picked = n > 0 ? day.nextMonthStart : day.previousMonthStart
+        case .year: picked = day.year + n == game.today.year ? nil : Day(day.year + n, 1, 1)
         }
     }
 
@@ -72,7 +77,8 @@ struct CalendarView: View {
     // MARK: Week
 
     @ViewBuilder var week: some View {
-        let days = (0..<7).map { day.weekStart + $0 }, stones = game.engine.milestones()
+        let days = (0..<7).map { day.weekStart + $0 }, stones = milestones
+        GoalsThisWeek(day: day, filter: filter)
         if wide {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)], spacing: 12) {
                 ForEach(days) { d in weekCard(d, stones[d] ?? []) }
@@ -118,18 +124,29 @@ struct CalendarView: View {
         .framed(border: isToday ? Theme.button : Theme.frame)
     }
     func milestone(_ c: ChapterState) -> some View {
-        HStack(spacing: 8) {
-            IconView(c.chapter.boss == nil ? .flag : .crown, size: 20)
-            Text(c.chapter.boss == nil ? c.chapter.title : "Boss: \(c.chapter.title)").pixel(16, bold: true, c.status == .done ? Theme.good : Theme.accent)
-            Spacer(minLength: 0)
+        Button { step = OpenStep(id: c.id) } label: {
+            HStack(spacing: 8) {
+                IconView(c.chapter.boss == nil ? .flag : .crown, size: 20)
+                Text(c.chapter.boss == nil ? c.chapter.title : "Boss: \(c.chapter.title)").pixel(16, bold: true, c.status == .done ? Theme.good : Theme.accent).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if c.finished { IconView(.check, size: 16) }
+            }
+            .frame(minHeight: 28).contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+    }
+    /// Goal steps by day, within the chosen part of life.
+    var milestones: [Day: [ChapterState]] {
+        var out: [Day: [ChapterState]] = [:]
+        for g in game.state.story where filter == nil || g.trail.area == filter { for c in g.chapters { if let d = c.date { out[d, default: []].append(c) } } }
+        return out
     }
 
     // MARK: Month
 
     @ViewBuilder var month: some View {
         let first = day.monthStart, count = first.nextMonthStart - first, lead = first.weekday - 1
-        let stones = game.engine.milestones()
+        let stones = milestones
         VStack(spacing: 8) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 7), spacing: 5) {
                 ForEach(0..<7, id: \.self) { i in Text(Day.weekdayNames[i].prefix(1)).pixel(15, bold: true, Theme.soft).accessibilityHidden(true) }
@@ -147,6 +164,7 @@ struct CalendarView: View {
             }
             .framed()
         }
+        GoalsUnderWay(from: first, to: first.nextMonthStart - 1, filter: filter)
         DayPage(day: day, filter: filter) { open = OpenQuest(block: $0, day: day) }
     }
     func cell(_ d: Day, _ stones: [ChapterState]) -> some View {
@@ -204,6 +222,7 @@ struct DayPage: View {
         if let filter { s.quests.removeAll { $0.block.area != filter }; s.timeline.removeAll { $0.area != filter } }
         return VStack(alignment: .leading, spacing: 12) {
             SectionTitle(day.long, note: day > game.today ? "\(s.quests.count) quests" : "\(s.doneCount) of \(s.quests.count)")
+            DueSteps(day: day, filter: filter)
             PixelSegments(options: [(false, "Quests"), (true, "Timeline")], selection: $timeline)
             if timeline { TimelineList(summary: s, minute: day == game.today ? game.minute : nil, open: open) } else { QuestGroups(summary: s, open: open) }
             if s.status == .missed && game.state.restTokens > 0 {
