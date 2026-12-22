@@ -213,7 +213,7 @@ final class SyncFolder: @unchecked Sendable {
                 if let data = try? Data(contentsOf: u), let j = try? JSONDecoder().decode(Journal.self, from: data) { all.merge(j) }
             }
         }
-        if let data = try? SaveStore.encoder.encode(all) {
+        if !all.entries.isEmpty, let data = try? SaveStore.encoder.encode(all) {
             let file = folder.appending(path: own)
             if (try? Data(contentsOf: file)) != data {
                 var error: NSError?

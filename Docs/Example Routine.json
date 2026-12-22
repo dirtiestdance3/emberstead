@@ -1,0 +1,31 @@
+{
+  "format": "emberstead-routine",
+  "version": 1,
+  "name": "A simple student week",
+  "starts": null,
+  "settings": { "bonusAreas": ["study", "training"], "dayStartsAt": "04:00", "reminders": true },
+  "items": [
+    { "title": "Up and water", "area": "rest", "days": "weekdays", "time": "07:00", "ends": "07:10" },
+    { "title": "Classes", "area": "work", "quest": false, "days": "weekdays", "time": "09:00", "ends": "14:00" },
+    { "title": "Flash cards", "area": "study", "days": "weekdays", "rounds": 3, "minutes": 45, "keepsStreak": true, "tag": "cards" },
+    { "title": "Gym", "area": "training", "days": ["mon", "wed", "fri"], "time": "15:00", "ends": "16:00", "effort": "hard", "keepsStreak": true, "tag": "gym", "health": { "strength": 30 } },
+    { "title": "Easy run: 2 mi", "area": "training", "days": ["tue", "thu"], "time": "15:00", "ends": "15:40", "effort": "hard", "miles": 2, "keepsStreak": true, "tag": "run", "health": { "run": 2 } },
+    { "title": "Cook dinner", "area": "meals", "days": "every day", "time": "18:00", "ends": "18:45", "effort": "medium" },
+    { "title": "Laundry", "area": "chores", "days": ["sun"], "time": "11:00", "ends": "12:00", "effort": "medium" },
+    { "title": "Pay rent", "area": "chores", "monthlyOn": 1 },
+    { "title": "Call home", "area": "people", "everyDays": 14, "startingOn": "2027-01-03", "time": "17:00" },
+    { "title": "Lights out", "area": "rest", "days": "every day", "time": "23:00", "tag": "bed", "health": { "bedtime": "23:15" } }
+  ],
+  "goals": [
+    {
+      "title": "Finals",
+      "subtitle": "One card at a time",
+      "area": "study",
+      "steps": [
+        { "title": "Warmed up", "summary": "Ten card days.", "finish": { "tags": ["cards"], "times": 10 } },
+        { "title": "Exam week", "summary": "Sit the exam.", "date": "2027-05-10", "boss": { "name": "The Examiner", "taunt": "Pencils down.", "art": "keeper", "studyHours": 40 } }
+      ]
+    }
+  ],
+  "rewards": [ { "title": "Movie night", "coins": 300 } ]
+}

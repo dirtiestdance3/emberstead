@@ -25,6 +25,17 @@ With a free Apple account the iPhone app stops opening after 7 days. Press Run a
 
 Each device writes only its own file there and reads the others, so nothing gets overwritten. Changes arrive when iCloud delivers them, usually within a minute, and the app checks whenever you open it and once a minute while it is open.
 
+## The routine file
+
+Your whole routine lives in one readable file, `Emberstead Routine.json`, in the sync folder. Change the file and the app follows within seconds. Change something in the app and the file follows.
+
+- `Emberstead Routine Guide.md`, saved next to it, explains every field with examples.
+- If a change can't be read, `Emberstead Routine Problems.txt` appears with line numbers, and the last good routine stays active.
+- `Earlier Routines` keeps the last 30 versions.
+- To switch routines, use *Load a routine* under Coach, Settings, or replace the contents of the file. [A different example to try](Docs/Example%20Routine.json).
+
+For tools that understand JSON Schema, there is [Docs/routine.schema.json](Docs/routine.schema.json).
+
 ## How the game works
 
 - **Streak:** one short workout and one 15-minute study session keep the fire lit on any day.
@@ -44,6 +55,6 @@ Each device writes only its own file there and reads the others, so nothing gets
 | `Tests` | Tests for `Core`: `swift test` |
 | `Tools` | `swift run ArtPreview out` writes the art as PNG files; `screenshots.sh` photographs every page of a build |
 
-The starting plan lives in `Core/Plan.swift`. Quests can also be added, edited and removed in the app.
+The starting plan lives in `Core/Plan.swift`, and the journal lays every later change over it. `Core/Routine.swift` turns that into the routine file and back, and `Core/RoutineSync.swift` decides which side changed.
 
 To open the app on sample progress without touching your save, add launch arguments: `-demo 24 -demoTime 1105 -tab calendar -view Month`.

@@ -53,7 +53,7 @@ struct RootView: View {
         }
         .background(Theme.paper.ignoresSafeArea())
         .overlay { if let c = game.celebrations.first { CelebrationView(item: c) { game.celebrations.removeFirst() } } }
-        .confirmationDialog(asking?.name ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible, presenting: asking) { p in
+        .alert(asking.map { "Load “\($0.name)”?" } ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { p in
             Button("Load it") { Task { await game.acceptRoutine() } }
             Button("Keep my current routine", role: .cancel) { Task { await game.declineRoutine() } }
         } message: { p in
