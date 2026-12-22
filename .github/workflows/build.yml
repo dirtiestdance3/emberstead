@@ -7,7 +7,7 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 permissions:
-  contents: read
+  contents: write  # only to save logs and screenshots to the build-results branches
 jobs:
   build:
     strategy:
@@ -35,11 +35,16 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|warning:|BUILD"
       - name: Screenshots
         timeout-minutes: 12
-        run: Tools/screenshots.sh ${{ matrix.name }} DerivedData/Build/Products out/shots
-      - uses: actions/upload-artifact@v4
+        shell: bash  # stops on errors inside pipes
+        run: Tools/screenshots.sh ${{ matrix.name }} DerivedData/Build/Products out/shots 2>&1 | tee shots.log
+      - name: Save the results to a side branch
         if: always()
-        with:
-          name: ${{ matrix.name }}
-          path: |
-            out/shots
-            build.log
+        run: |
+          mkdir -p out && cp *.log out/ 2>/dev/null || true
+          cd out && git init -q -b results && git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q --allow-empty -m "Results for $GITHUB_SHA"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64)" \
+            push -q -f "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" results:build-results-${{ matrix.name }}
+        env:
+          TOKEN: ${{ github.token }}
