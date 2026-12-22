@@ -42,7 +42,7 @@ Each device writes only its own file there and reads the others, so nothing gets
 | `Widget` | The Home Screen and desktop widget |
 | `Shared` | Fonts used by both ([Jersey](Shared/Fonts/OFL.txt), SIL Open Font License) |
 | `Tests` | Tests for `Core`: `swift test` |
-| `Tools` | `swift run ArtPreview out` writes the art as PNG files; `screenshots.sh` photographs every page |
+| `Tools` | `swift run ArtPreview out` writes the art as PNG files; `screenshots.sh` photographs every page of a build |
 
 The starting plan lives in `Core/Plan.swift`. Quests can also be added, edited and removed in the app.
 

@@ -10,33 +10,36 @@ permissions:
   contents: read
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: mac, destination: "generic/platform=macOS" }
+          - { name: iphone, destination: "generic/platform=iOS Simulator" }
+    name: ${{ matrix.name }}
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Versions
-        run: xcodebuild -version && swift --version
       - name: Core tests
-        run: swift test
-      - name: Build for Mac
+        if: matrix.name == 'mac'
+        run: xcodebuild -version && swift test
+      - name: Start the simulator
+        if: matrix.name == 'iphone'
+        run: Tools/screenshots.sh boot
+      - name: Build
         run: |
           set -o pipefail
           xcodebuild -project Emberstead.xcodeproj -scheme Emberstead -configuration Debug \
-            -destination 'generic/platform=macOS' -derivedDataPath DerivedData ONLY_ACTIVE_ARCH=NO \
-            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee mac.log | grep -E "error:|warning:|BUILD" 
-      - name: Build for iPhone
-        if: always()
-        run: |
-          set -o pipefail
-          xcodebuild -project Emberstead.xcodeproj -scheme Emberstead -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData ONLY_ACTIVE_ARCH=NO \
-            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee ios.log | grep -E "error:|warning:|BUILD"
+            -destination '${{ matrix.destination }}' -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|warning:|BUILD"
       - name: Screenshots
-        run: Tools/screenshots.sh DerivedData/Build/Products out/shots
+        timeout-minutes: 12
+        run: Tools/screenshots.sh ${{ matrix.name }} DerivedData/Build/Products out/shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: build-output
+          name: ${{ matrix.name }}
           path: |
             out/shots
-            *.log
+            build.log
