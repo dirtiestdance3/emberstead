@@ -7,3 +7,7 @@ xcuserdata/
 out/
 Config/Local.xcconfig
 .claude/settings.local.json
+# Your own save and routine, if this folder is ever chosen for syncing
+/emberstead-*.json
+/Emberstead Routine*
+/Earlier Routines/

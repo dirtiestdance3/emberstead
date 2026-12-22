@@ -68,6 +68,14 @@ final class SyncFolder: @unchecked Sendable {
         UserDefaults.standard.set(url.lastPathComponent, forKey: key + "Name")
         return true
     }
+    /// True if the folder reaches your other devices. Nil when no folder is chosen.
+    func isInCloud() async -> Bool? {
+        #if canImport(Darwin)
+        return await inFolder { FileManager.default.isUbiquitousItem(at: $0) || $0.path.contains("/Mobile Documents/") || $0.path.contains("/CloudStorage/") }
+        #else
+        return true
+        #endif
+    }
     func forget() { UserDefaults.standard.removeObject(forKey: key); UserDefaults.standard.removeObject(forKey: key + "Name") }
 
     private func folder() -> URL? {
