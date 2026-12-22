@@ -29,11 +29,15 @@ struct TrailsView: View {
     }
 
     func chooser(_ story: [GoalState], _ on: String?) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                chip("All goals", .map, on == nil) { trail = nil }
-                ForEach(story) { g in chip(g.trail.title, Icon(g.trail.area), g.id == on) { trail = g.id; picked = nil } }
+        ScrollViewReader { row in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    chip("All goals", .map, on == nil) { trail = nil }.id("")
+                    ForEach(story) { g in chip(g.trail.title, Icon(g.trail.area), g.id == on) { trail = g.id; picked = nil }.id(g.id) }
+                }
             }
+            .onAppear { row.scrollTo(on ?? "", anchor: .center) }
+            .onChange(of: on) { withAnimation { row.scrollTo(on ?? "", anchor: .center) } }
         }
     }
     func chip(_ name: String, _ icon: Icon, _ on: Bool, _ action: @escaping () -> Void) -> some View {

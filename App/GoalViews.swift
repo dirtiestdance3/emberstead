@@ -161,25 +161,26 @@ struct AmountLog: View {
 
     static func number(_ s: String) -> Double? { Double(s.filter { "0123456789.-".contains($0) }) }
     var body: some View {
-        if case .amount(let start, let target, let unit, _) = step.chapter.goal {
+        if case .amount(let start, _, let unit, _) = step.chapter.goal {
             VStack(alignment: .leading, spacing: 10) {
-                if step.readings.count > 1 { chart(Array(step.readings.suffix(12)), start, target, unit) }
+                if step.readings.count > 1 { chart(Array(step.readings.suffix(12)), start, unit) }
                 Text("Where is it now?").pixel(16, Theme.soft)
                 HStack(spacing: 8) {
+                    if isMoney(unit) { Text(unit).pixel(17, Theme.soft) }
                     TextField(plain(step.have), text: $text).textFieldStyle(.plain).font(Theme.font(20, bold: true)).foregroundStyle(Theme.ink)
                         .padding(10).background { PixelRect().fill(Theme.paper) }.frame(maxWidth: 150)
                         #if os(iOS)
                         .keyboardType(.numbersAndPunctuation)
                         #endif
                         .onSubmit(save).accessibilityLabel("New number")
-                    if !unit.isEmpty { Text(unit).pixel(17, Theme.soft) }
+                    if !unit.isEmpty, !isMoney(unit) { Text(unit).pixel(17, Theme.soft) }
                     Button("Log it", action: save).buttonStyle(.pixel).disabled(AmountLog.number(text) == nil)
                 }
             }
         }
     }
-    func chart(_ list: [Double], _ start: Double, _ target: Double, _ unit: String) -> some View {
-        let low = min(start, target, list.min() ?? start), high = max(start, target, list.max() ?? start)
+    func chart(_ list: [Double], _ start: Double, _ unit: String) -> some View {
+        let low = min(start, list.min() ?? start), high = max(start, list.max() ?? start)
         return HStack(alignment: .bottom, spacing: 4) {
             ForEach(Array(list.enumerated()), id: \.offset) { i, v in
                 Rectangle().fill(i == list.count - 1 ? Theme.accent : Theme.edge).frame(maxWidth: 26).frame(height: 6 + 38 * CGFloat(high > low ? (v - low) / (high - low) : 0))

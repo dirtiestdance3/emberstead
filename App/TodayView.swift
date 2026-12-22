@@ -17,7 +17,7 @@ struct TodayView: View {
                     VStack(alignment: .leading, spacing: 16) { scene; streak; GoalsToday(limit: 4); bounties }.frame(maxWidth: 460)
                     VStack(alignment: .leading, spacing: 16) { nowCard; board }
                 }
-            } else { Hud(); scene; nowCard; streak; board; GoalsToday(limit: 3); bounties }
+            } else { Hud(); scene; nowCard; DueSteps(day: game.today); streak; board; GoalsToday(limit: 3); bounties }
         }
         .sheet(item: $open) { QuestDetail(block: $0.block, day: $0.day) }
         .sheet(isPresented: $adding) { QuestEditor(original: nil, day: game.today) }
@@ -115,7 +115,7 @@ struct TodayView: View {
                 Button { adding = true } label: { IconView(.plus, size: 22) }.buttonStyle(.pixel).accessibilityLabel("Add a quest")
             }
             PixelBar(value: summary.fraction)
-            DueSteps(day: game.today)
+            if wide { DueSteps(day: game.today) }
             PixelSegments(options: [(false, "Quests"), (true, "Timeline")], selection: $timeline)
             if timeline { TimelineList(summary: summary, minute: game.minute) { open = OpenQuest(block: $0, day: game.today) } }
             else { QuestGroups(summary: summary) { open = OpenQuest(block: $0, day: game.today) } }

@@ -99,9 +99,10 @@ public func plain(_ v: Double) -> String {
     let tenth = Int(((r - Double(whole)) * 10).rounded())
     return (v < 0 && r > 0 ? "-" : "") + s + out + (tenth > 0 ? ".\(tenth)" : "")
 }
+public func isMoney(_ unit: String) -> Bool { unit.first.map { "$€£¥".contains($0) } ?? false }
 /// "$1,250", "185 lb", "40%"
 public func quantity(_ v: Double, _ unit: String) -> String {
-    if let u = unit.first, "$€£¥".contains(u) { return (v < 0 ? "-" : "") + unit + plain(abs(v)) }
+    if isMoney(unit) { return (v < 0 ? "-" : "") + unit + plain(abs(v)) }
     return unit.isEmpty ? plain(v) : unit == "%" ? plain(v) + "%" : plain(v) + " " + unit
 }
 
@@ -400,7 +401,7 @@ public struct Engine: Sendable {
             c.have = now; c.need = target; c.unit = unit; c.readings = readings.map(\.value)
             c.progress = span == 0 ? 1 : min(1, max(0, (now - start) / span))
             c.finished = readings.contains { span >= 0 ? $0.value >= target : $0.value <= target }
-            c.detail = span >= 0 ? "\(quantity(now, unit)) of \(quantity(target, unit))" : "\(quantity(now, unit)), aiming for \(quantity(target, unit))"
+            c.detail = span >= 0 ? "\(isMoney(unit) ? quantity(now, unit) : plain(now)) of \(quantity(target, unit))" : "\(quantity(now, unit)), aiming for \(quantity(target, unit))"
         }
         return c
     }
