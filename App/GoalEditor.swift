@@ -73,7 +73,9 @@ struct GoalEditor: View {
         switch k {
         case .finish: goal.chapters = [step(.tap, .easy)]
         case .number: goal.chapters = [step(.amount(start: 0, target: 0, unit: "", from: t), .hard)]
-        case .habit: goal.chapters = [step(.streak(tags: [], days: 30, from: t), nil)]
+        case .habit:
+            goal.chapters = [step(.streak(tags: [], days: 30, from: t), nil)]
+            quests[goal.chapters[0].id] = NewQuest()
         case .total: goal.area = .training; goal.chapters = [step(.total(.miles, tags: [], amount: 100, from: t, to: Story.far), .hard)]
         case .journey: goal.chapters = [step(.tap, nil, t + 30), step(.tap, nil, t + 180), step(.tap, .epic, end)]
         }
@@ -153,7 +155,7 @@ struct GoalEditor: View {
                 }
                 if let q = quests[c.id] {
                     let id = "my." + String(UUID().uuidString.prefix(8)), tag = "q-" + id.replacingOccurrences(of: ".", with: "-"), study = c.goal.isHours
-                    new.append(Block(id: id, title: q.title.trimmingCharacters(in: .whitespaces), area: g.area, isQuest: true, effort: .easy, repeats: .weekly(q.days.sorted()), until: c.date, minutes: study || g.area == .study ? 30 : 0, tag: tag))
+                    new.append(Block(id: id, title: q.title.trimmingCharacters(in: .whitespaces), area: g.area, isQuest: true, effort: .easy, repeats: .weekly(q.days.sorted()), minutes: study || g.area == .study ? 30 : 0, tag: tag))
                     tags.append(tag)
                 }
                 c.goal = c.goal.with(tags: tags)
@@ -207,6 +209,7 @@ struct StepFields: View {
     var area: Area
     var only: Bool
     @Binding var quest: GoalEditor.NewQuest?
+    @State private var showAll = false
 
     var kind: Kind {
         switch step.goal { case .tap: .tap; case .amount: .amount; case .quests: .times; case .total(.miles, _, _, _, _): .miles; case .total: .hours; case .streak: .streak; case .weeks: .weeks }
@@ -269,21 +272,8 @@ struct StepFields: View {
     /// Which quests move it forward: ones on the board, or a new one.
     @ViewBuilder var counting: some View {
         let tags = step.goal.tags ?? []
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("Quests that count").pixel(15, Theme.soft)
-            ForEach(options, id: \.tag) { o in
-                let on = tags.contains(o.tag)
-                Button { step.goal = step.goal.with(tags: on ? tags.filter { $0 != o.tag } : tags + [o.tag]) } label: {
-                    HStack(spacing: 10) {
-                        ZStack { PixelRect(step: 2).fill(Theme.frame); PixelRect(step: 2, inset: 2).fill(on ? Theme.leaf : Theme.paper) }.frame(width: 20, height: 20)
-                        IconView(Icon(o.area), size: 18)
-                        Text(o.title).pixel(16, bold: on).multilineTextAlignment(.leading)
-                        Spacer(minLength: 0)
-                    }
-                    .frame(minHeight: 32).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
-            }
             if kind != .miles {
                 Toggle(isOn: Binding(get: { quest != nil }, set: { quest = $0 ? .init() : nil })) { Text("Put a new quest on the board").pixel(17) }
                 if let q = quest {
@@ -300,6 +290,23 @@ struct StepFields: View {
                     }
                 }
             }
+            // The board can hold dozens of quests, so only the chosen ones show until you ask.
+            let all = options, open = showAll || quest == nil && tags.isEmpty
+            ForEach(open ? all : all.filter { tags.contains($0.tag) }, id: \.tag) { o in
+                let on = tags.contains(o.tag)
+                Button { step.goal = step.goal.with(tags: on ? tags.filter { $0 != o.tag } : tags + [o.tag]); showAll = true } label: {
+                    HStack(spacing: 10) {
+                        ZStack { PixelRect(step: 2).fill(Theme.frame); PixelRect(step: 2, inset: 2).fill(on ? Theme.leaf : Theme.paper) }.frame(width: 20, height: 20)
+                        IconView(Icon(o.area), size: 18)
+                        Text(o.title).pixel(16, bold: on).multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 32).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+            }
+            if all.isEmpty && quest == nil { Text(kind == .miles ? "No quest on the board has miles yet. Add \"miles\" to one in the routine file." : "No quests on the board fit yet. Put a new one there.").pixel(16, Theme.soft).fixedSize(horizontal: false, vertical: true) }
+            if !open, all.count > tags.count { Button("Choose from the board") { showAll = true }.buttonStyle(.pixelQuiet) }
         }
     }
     /// Quests on the board, grouped by tag, with the goal's own area first.

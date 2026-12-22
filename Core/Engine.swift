@@ -114,7 +114,7 @@ public struct GoalState: Identifiable, Sendable {
             switch self { case .soon: "Coming up"; case .season: "This season"; case .long: "The long haul"; case .open: "No end date"; case .finished: "Finished" }
         }
         public var note: String {
-            switch self { case .soon: "within 6 weeks"; case .season: "within 6 months"; case .long: "more than 6 months out"; case .open: "at your own pace"; case .finished: "" }
+            switch self { case .soon: "within 6 weeks"; case .season: "within 6 months"; case .long: "6 months or more"; case .open: "at your own pace"; case .finished: "" }
         }
     }
     public var trail: Trail
