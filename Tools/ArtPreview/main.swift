@@ -66,7 +66,7 @@ try save(bosses, "bosses", 3)
 var maps = PixelCanvas(196 * 3, 740)
 for (i, t) in Story.trails.enumerated() {
     let b = Set(t.chapters.indices.filter { t.chapters[$0].boss != nil })
-    maps.blit(TrailArt.draw(t.id, count: t.chapters.count, reached: 2 + i, bosses: b, season: i == 2 ? .autumn : .winter), i * 196, 0)
+    maps.blit(TrailArt.draw(t.scenery, count: t.chapters.count, reached: 2 + i, bosses: b, season: i == 2 ? .autumn : .winter), i * 196, 0)
 }
 try save(maps, "maps", 2)
 try save(AppIconArt.draw(), "appicon", 16)

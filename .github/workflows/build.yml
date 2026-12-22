@@ -1,7 +1,6 @@
 name: Build
+# Run it by hand from the Actions tab. Mac minutes on GitHub are limited.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 concurrency:
   group: build-${{ github.ref }}

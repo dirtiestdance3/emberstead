@@ -26,6 +26,13 @@ final class SaveStore {
         problem = "Your save couldn't be read, so it was set aside as \(aside.lastPathComponent)."
         return Journal()
     }
+    /// What this device remembers about the routine file. Safe to lose.
+    private var syncURL: URL? { url?.deletingLastPathComponent().appending(path: "routine-sync.json") }
+    func loadRoutineSync() -> RoutineSync {
+        syncURL.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(RoutineSync.self, from: $0) } ?? RoutineSync()
+    }
+    func save(_ s: RoutineSync) { if let u = syncURL, let d = try? JSONEncoder().encode(s) { try? d.write(to: u, options: .atomic) } }
+
     func save(_ j: Journal) {
         guard let url, let data = try? SaveStore.encoder.encode(j) else { return }
         try? data.write(to: url, options: .atomic)
@@ -75,6 +82,103 @@ final class SyncFolder: @unchecked Sendable {
         return url
     }
 
+    /// Runs something in the folder, off the main thread, with access to it open.
+    private func inFolder<T: Sendable>(_ body: @escaping @Sendable (URL) -> T) async -> T? {
+        await withCheckedContinuation { done in
+            queue.async {
+                guard let folder = self.folder() else { return done.resume(returning: nil) }
+                let open = folder.startAccessingSecurityScopedResource()
+                let out = body(folder)
+                if open { folder.stopAccessingSecurityScopedResource() }
+                done.resume(returning: out)
+            }
+        }
+    }
+
+    // MARK: The routine file
+
+    enum RoutineRead: Sendable { case text(String), missing(othersHere: Bool), notReady }
+
+    /// Tells a missing file from one iCloud hasn't delivered yet, so it's never overwritten by mistake.
+    func readRoutine() async -> RoutineRead? {
+        let own = "emberstead-\(device).json"
+        return await inFolder { folder in
+            let url = folder.appending(path: Routine.fileName)
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return .notReady }
+            if names.contains(".\(Routine.fileName).icloud") { try? FileManager.default.startDownloadingUbiquitousItem(at: url); return .notReady }
+            guard names.contains(Routine.fileName) else {
+                return .missing(othersHere: names.contains { $0.contains("emberstead-") && !$0.contains(own) })
+            }
+            return SyncFolder.read(url).map { .text($0) } ?? .notReady
+        }
+    }
+    private static func read(_ url: URL) -> String? {
+        var error: NSError?, text: String?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &error) { u in
+            if let d = try? Data(contentsOf: u) { text = String(data: d, encoding: .utf8) ?? String(data: d, encoding: .utf16) }
+        }
+        return text
+    }
+    /// Saves the file, unless it changed since `old` was read.
+    func writeRoutine(_ text: String, replacing old: String?) async -> Bool {
+        await inFolder { folder in
+            var error: NSError?, ok = false
+            NSFileCoordinator().coordinate(writingItemAt: folder.appending(path: Routine.fileName), options: .forReplacing, error: &error) { u in
+                let now = try? String(contentsOf: u, encoding: .utf8)
+                guard old == nil ? now == nil : now == nil || now == old else { return }
+                ok = (try? Data(text.utf8).write(to: u, options: .atomic)) != nil
+            }
+            return ok
+        } ?? false
+    }
+    /// Changes whenever the file does. Cheap enough to check every few seconds.
+    func routineMark() async -> String? {
+        await inFolder { folder in
+            let a = try? FileManager.default.attributesOfItem(atPath: folder.appending(path: Routine.fileName).path)
+            return a.map { "\(($0[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0) \($0[.size] as? Int ?? 0)" } ?? "none"
+        }
+    }
+    func routineURL() async -> URL? { await inFolder { $0.appending(path: Routine.fileName) } }
+
+    /// Keeps the guide current, and the list of problems there only while there are any.
+    func writeNotes(problems: [Routine.Problem]) async {
+        _ = await inFolder { folder in
+            let guide = folder.appending(path: "Emberstead Routine Guide.md"), list = folder.appending(path: "Emberstead Routine Problems.txt")
+            if (try? String(contentsOf: guide, encoding: .utf8)) != RoutineGuide.text { try? Data(RoutineGuide.text.utf8).write(to: guide, options: .atomic) }
+            if problems.isEmpty { try? FileManager.default.removeItem(at: list) }
+            else {
+                let t = "Emberstead couldn't load your last change to \(Routine.fileName).\nYour last good routine is still active. Fix these and save the file again:\n\n" + problems.map { "- \($0)" }.joined(separator: "\n") + "\n"
+                if (try? String(contentsOf: list, encoding: .utf8)) != t { try? Data(t.utf8).write(to: list, options: .atomic) }
+            }
+        }
+    }
+    /// Puts a copy in "Earlier Routines" and keeps the newest 30.
+    func keepCopy(_ text: String, note: String = "") async {
+        _ = await inFolder { folder in
+            let dir = folder.appending(path: "Earlier Routines", directoryHint: .isDirectory), f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HHmm ss"
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? Data(text.utf8).write(to: dir.appending(path: "\(f.string(from: Date()))\(note).json"), options: .atomic)
+            let all = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasSuffix(".json") && $0.hasPrefix("20") }.sorted()
+            for n in all.dropLast(30) { try? FileManager.default.removeItem(at: dir.appending(path: n)) }
+        }
+    }
+    /// If two devices saved at the same moment, iCloud keeps the loser aside. Returns those texts and clears them.
+    func takeConflicts() async -> [String] {
+        #if canImport(Darwin)
+        return await inFolder { folder in
+            let url = folder.appending(path: Routine.fileName)
+            let list = NSFileVersion.unresolvedConflictVersionsOfItem(at: url) ?? []
+            let texts = list.compactMap { try? String(contentsOf: $0.url, encoding: .utf8) }
+            for v in list { v.isResolved = true }
+            if !list.isEmpty { try? NSFileVersion.removeOtherVersionsOfItem(at: url) }
+            return texts
+        } ?? []
+        #else
+        return []
+        #endif
+    }
+
     /// Writes this device's file and returns everything found in the folder, combined.
     func exchange(_ mine: Journal) async -> Journal? {
         await withCheckedContinuation { done in
@@ -122,8 +226,8 @@ final class SyncFolder: @unchecked Sendable {
         for r in list.prefix(60) {
             let content = UNMutableNotificationContent()
             content.title = r.title; content.body = r.body; content.sound = .default
-            let c = r.day.ymd
-            let when = DateComponents(year: c.year, month: c.month, day: c.day, hour: r.minute / 60, minute: r.minute % 60)
+            let c = (r.day + r.minute / 1440).ymd
+            let when = DateComponents(year: c.year, month: c.month, day: c.day, hour: r.minute / 60 % 24, minute: r.minute % 60)
             center.add(UNNotificationRequest(identifier: r.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
         }
     }

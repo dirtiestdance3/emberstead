@@ -28,6 +28,10 @@ public struct Entry: Codable, Hashable, Identifiable, Sendable {
         case reward(RealReward, deleted: Bool)
         case profile(Profile)
         case began(Day)
+        case routine(RoutineInfo)
+        case trail(Trail, deleted: Bool)
+        /// XP kept from a finished chapter that has since left the routine.
+        case award(id: String, title: String, xp: Int, coins: Int)
     }
     public var id: String
     /// Milliseconds since 1970.
@@ -52,6 +56,9 @@ public struct Entry: Codable, Hashable, Identifiable, Sendable {
         case .reward(let r, _): "w|\(r.id)"
         case .profile: "profile"
         case .began: "began"
+        case .routine: "routine"
+        case .trail(let t, _): "t|\(t.id)"
+        case .award(let id, _, _, _): "a|\(id)"
         }
     }
     /// True if `self` should replace `other` in the same slot. The start date keeps the
@@ -122,6 +129,12 @@ public struct Journal: Codable, Hashable, Sendable {
     public func chapterDate(_ id: String) -> Day? {
         if let e = entries["cd|\(id)"], case .chapterDate(_, let day) = e.kind { return day }
         return nil
+    }
+    /// When the chapter's date was last moved on its own.
+    func chapterDateMoved(_ id: String) -> Int64? { entries["cd|\(id)"]?.at }
+    public var routine: RoutineInfo {
+        if let e = entries["routine"], case .routine(let r) = e.kind { return r }
+        return RoutineInfo()
     }
     public func owns(_ item: String) -> Bool { entries["b|\(item)"] != nil }
 }

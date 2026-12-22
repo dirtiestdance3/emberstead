@@ -124,12 +124,16 @@ public struct Engine: Sendable {
     public let blocks: [Block]
     public let today: Day
     public let profile: Profile
+    public let trails: [Trail]
+    public let routine: RoutineInfo
 
     public init(_ journal: Journal, today: Day) {
         self.journal = journal
         self.today = today
         blocks = Plan.blocks(journal)
         profile = journal.profile
+        trails = Story.trails(journal)
+        routine = journal.routine
     }
 
     public var began: Day { min(journal.began ?? today, today) }
@@ -211,7 +215,7 @@ public struct Engine: Sendable {
     // MARK: Story
 
     public func story() -> [(trail: Trail, chapters: [ChapterState])] {
-        Story.trails.map { trail in
+        trails.map { trail in
             var foundCurrent = false
             let states = trail.chapters.map { ch -> ChapterState in
                 var progress = 0.0, detail = "", done = journal.chapterDone(ch.id) != nil
@@ -230,7 +234,7 @@ public struct Engine: Sendable {
                     health = max(0.1, 1 - 0.9 * t / need)
                     detail = "\(Int(min(t, need))) of \(Int(need)) \(boss.unit)"
                 }
-                let date = journal.chapterDate(ch.id) ?? ch.date
+                let date = ch.date
                 let status: ChapterState.Status = done ? .done : foundCurrent ? .ahead : .current
                 if status == .current { foundCurrent = true }
                 return ChapterState(chapter: ch, date: date, status: status, progress: progress, detail: detail,
@@ -264,7 +268,7 @@ public struct Engine: Sendable {
 
     public func state() -> GameState {
         var g = GameState(today: today, began: began, profile: profile, todaySummary: summary(today))
-        var xp = 0, coins = 0
+        var xp = 0, coins = 0, finished = Set<String>()
 
         for e in journal.entries.values {
             switch e.kind {
@@ -303,7 +307,7 @@ public struct Engine: Sendable {
             default: break
             }
             g.bestStreak = max(g.bestStreak, streak)
-            if s.allDone { xp += Engine.perfectDay.xp; coins += Engine.perfectDay.coins }
+            if s.allDone { xp += Engine.perfectDay.xp; coins += Engine.perfectDay.coins; finished.insert("perfect.\(d.n)") }
             for (a, v) in s.areas {
                 if v > 0 { areaRun[a, default: 0] += 1 } else if d < today && s.status != .rested { areaRun[a] = 0 }
             }
@@ -316,10 +320,13 @@ public struct Engine: Sendable {
 
         var w = began.weekStart
         while w <= today {
-            for b in bounties(weekOf: w) where b.done { xp += Bounty.xp; coins += Bounty.coins }
+            for b in bounties(weekOf: w) where b.done { xp += Bounty.xp; coins += Bounty.coins; finished.insert("bounty.\(w.n).\(b.id)") }
             w = w + 7
         }
-        for t in story() { for c in t.chapters where c.status == .done { xp += c.chapter.xp; coins += c.chapter.coins } }
+        for t in story() { for c in t.chapters where c.status == .done { xp += c.chapter.xp; coins += c.chapter.coins; finished.insert(c.id) } }
+        for e in journal.entries.values {
+            if case .award(let id, _, let x, let c) = e.kind, !finished.contains(id) { xp += x; coins += c }
+        }
 
         g.xp = xp; g.coins = max(0, coins); g.level = Level(xp: xp)
         return g

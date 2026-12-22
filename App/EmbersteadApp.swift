@@ -32,7 +32,10 @@ enum Tab: String, CaseIterable, Identifiable {
 
 struct RootView: View {
     @Environment(Game.self) private var game
+    @Environment(\.scenePhase) private var phase
     @State private var tab = Demo.argument("-tab").flatMap(Tab.init(rawValue:)) ?? .today
+
+    @State private var asking: Game.PendingRoutine?
 
     var body: some View {
         @Bindable var game = game
@@ -50,12 +53,26 @@ struct RootView: View {
         }
         .background(Theme.paper.ignoresSafeArea())
         .overlay { if let c = game.celebrations.first { CelebrationView(item: c) { game.celebrations.removeFirst() } } }
+        .confirmationDialog(asking?.name ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible, presenting: asking) { p in
+            Button("Load it") { Task { await game.acceptRoutine() } }
+            Button("Keep my current routine", role: .cancel) { Task { await game.declineRoutine() } }
+        } message: { p in
+            Text("This routine changes a lot: \(p.summary.text). It takes effect today. What you've already done keeps its XP" + (game.sync.folderName == nil ? "." : ", and a copy of your current routine is saved in Earlier Routines."))
+        }
+        .onChange(of: game.pendingRoutine?.id) { asking = game.pendingRoutine }
         .overlay(alignment: .top) { if let n = game.notice { NoticeView(text: n) { game.notice = nil } } }
         .task {
             // Keep the clock, light and Now card current while the app is open.
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))
                 await game.wake()
+            }
+        }
+        .task {
+            // Notice edits to the routine file within a few seconds.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                if phase != .background { await game.glanceAtRoutine() }
             }
         }
     }
@@ -158,7 +175,7 @@ struct CelebrationView: View {
                     let f = still ? 0 : Int(t.date.timeIntervalSinceReferenceDate / 0.3)
                     HStack(alignment: .bottom, spacing: 12) {
                         PixelImage(Villager.draw(game.profile.player, frame: f, cheer: f % 2 == 0)).frame(height: 126)
-                        if case .boss(let id) = item.kind, let sprite = Story.trails.flatMap(\.chapters).first(where: { $0.id == id })?.boss?.sprite {
+                        if case .boss(let id) = item.kind, let sprite = game.engine.trails.flatMap(\.chapters).first(where: { $0.id == id })?.boss?.sprite {
                             PixelImage(BossArt.draw(sprite, defeated: true)).frame(height: 104).rotationEffect(.degrees(80))
                         }
                         PixelImage(Villager.draw(game.profile.coach, frame: f + 1, cheer: f % 2 == 1)).frame(height: 126)

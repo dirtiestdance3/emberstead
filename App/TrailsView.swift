@@ -8,12 +8,19 @@ struct TrailsView: View {
 
     var body: some View {
         let story = game.engine.story()
-        let t = story.first { $0.trail.id == trail } ?? story[0]
+        if let t = story.first(where: { $0.trail.id == trail }) ?? story.first, !t.chapters.isEmpty { page(story, t) }
+        else {
+            Page {
+                SectionTitle("No trails yet")
+                Text("Goals become trails here. Add them to the \"goals\" part of your routine file. The guide next to it shows how.").pixel(18).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+    func page(_ story: [(trail: Trail, chapters: [ChapterState])], _ t: (trail: Trail, chapters: [ChapterState])) -> some View {
         let current = t.chapters.first { $0.id == picked } ?? t.chapters.first { $0.status == .current } ?? t.chapters[t.chapters.count - 1]
-        ScrollViewReader { scroll in
+        return ScrollViewReader { scroll in
             Page(maxWidth: wide ? 980 : 720) {
-                PixelSegments(options: story.map { ($0.trail.id, wide ? $0.trail.title : ["road": "Body", "tower": "Study", "gate": "Career"][$0.trail.id] ?? $0.trail.title) }, selection: $trail)
-                    .onChange(of: trail) { picked = nil }
+                if story.count > 1 { chooser(story.map(\.trail), t.trail.id) }
                 SectionTitle(t.trail.title, note: "\(t.chapters.filter { $0.status == .done }.count) of \(t.chapters.count)")
                 Text(t.trail.subtitle).pixel(17, Theme.soft)
                 if wide {
@@ -26,11 +33,32 @@ struct TrailsView: View {
         }
     }
 
+    /// A few goals fit in one row by area. More of them, or two in the same area, scroll.
+    @ViewBuilder func chooser(_ trails: [Trail], _ on: String) -> some View {
+        let short = Set(trails.map(\.area)).count == trails.count
+        let pick = Binding(get: { on }, set: { trail = $0; picked = nil })
+        if trails.count <= 3 && (wide || short) {
+            PixelSegments(options: trails.map { ($0.id, wide ? $0.title : $0.area.title) }, selection: pick)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(trails) { t in
+                        Button { pick.wrappedValue = t.id } label: {
+                            HStack(spacing: 5) { IconView(Icon(t.area), size: 20); Text(t.title).pixel(16, bold: t.id == on, t.id == on ? Theme.cream : Theme.ink) }
+                                .padding(.horizontal, 10).frame(minHeight: 44).background { PixelRect().fill(t.id == on ? Theme.button : Theme.inset) }
+                        }
+                        .buttonStyle(.plain).accessibilityAddTraits(t.id == on ? .isSelected : [])
+                    }
+                }
+            }
+        }
+    }
+
     func map(_ trail: Trail, _ chapters: [ChapterState], _ current: ChapterState, tapped: @escaping () -> Void = {}) -> some View {
         let n = chapters.count, h = TrailArt.height(n)
         let reached = chapters.firstIndex { $0.status != .done } ?? n
         let bosses = Set(chapters.indices.filter { chapters[$0].chapter.boss != nil })
-        let art = TrailCache.map(trail.id, n, reached, bosses, Season(game.today))
+        let art = TrailCache.map(trail.scenery, n, reached, bosses, Season(game.today))
         return PixelImage(art)
             .overlay {
                 GeometryReader { geo in
@@ -71,7 +99,7 @@ struct TrailsView: View {
 @MainActor enum TrailCache {
     private static var key = "", art = PixelCanvas(1, 1)
     static func map(_ id: String, _ n: Int, _ reached: Int, _ bosses: Set<Int>, _ season: Season) -> PixelCanvas {
-        let k = "\(id)\(n)\(reached)\(season)"
+        let k = "\(id)\(n)\(reached)\(bosses.sorted())\(season)"
         if k != key { key = k; art = TrailArt.draw(id, count: n, reached: reached, bosses: bosses, season: season) }
         return art
     }
@@ -130,6 +158,6 @@ struct ChapterCard: View {
         }
         .framed()
     }
-    /// The race and its training weeks are tied to dated quests in the plan.
-    var fixedDate: Bool { chapter.id.hasPrefix("road.") }
+    /// Steps that count quests between two dates are tied to those quests.
+    var fixedDate: Bool { if case .quests(_, _, _, let to) = chapter.chapter.goal { to < Day(2030, 1, 1) } else { false } }
 }

@@ -172,7 +172,7 @@ struct QuestEditor: View {
         }
         _frequency = State(initialValue: f); _days = State(initialValue: ds); _date = State(initialValue: when.date(minute: 720))
         _timed = State(initialValue: x.start != nil)
-        _start = State(initialValue: day.date(minute: x.start ?? 540)); _end = State(initialValue: day.date(minute: min(1439, x.end ?? (x.start ?? 540) + 30)))
+        _start = State(initialValue: day.date(minute: x.start ?? 540)); _end = State(initialValue: day.date(minute: x.end ?? (x.start ?? 540) + 30))
         _steps = State(initialValue: x.steps.joined(separator: "\n")); _counts = State(initialValue: x.role != nil)
     }
     var valid: Bool { !b.title.trimmingCharacters(in: .whitespaces).isEmpty && (frequency != .weekly || !days.isEmpty) }
@@ -220,7 +220,7 @@ struct QuestEditor: View {
         .frame(minWidth: 340, idealWidth: 520, minHeight: 420, idealHeight: 720)
     }
     var isUnusual: Bool {
-        switch original?.repeats { case .everyOtherWeek?, .firstOfMonth?: true; default: false }
+        switch original?.repeats { case .everyOtherWeek?, .firstOfMonth?, .interval?, .monthly?: true; default: false }
     }
     func field(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -244,7 +244,8 @@ struct QuestEditor: View {
         case .other: break
         }
         n.start = timed ? Game.minute(of: start) : nil
-        n.end = timed ? max(Game.minute(of: start), Game.minute(of: end)) : nil
+        if let s = n.start, s < game.profile.resetHour * 60 { n.start = s + 1440 }
+        n.end = timed ? { let e = Game.minute(of: end), s = n.start! % 1440; return n.start! + (e >= s ? e - s : e - s + 1440) }() : nil
         n.steps = steps.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         n.role = !counts || !n.isQuest ? nil : n.area == .training ? .training : n.area == .study ? .study : nil
         if original == nil, n.role != nil || n.area == .study {
