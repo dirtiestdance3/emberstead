@@ -77,7 +77,7 @@ Always include `items`, `goals` and `rewards`, even as `[]`. **A section you lea
 | --- | --- |
 | `id` | Short, unique and lowercase, like `run` |
 | `area` | `training`, `study`, `career`, `chores`, `meals`, `rest`, `people`, `play` or `work` |
-| When | `days`: `["mon", "wed"]`, `"weekdays"`, `"weekends"` or `"every day"`. Or `date`; `everyDays` with `startingOn`; `monthlyOn` (1 to 31); `firstOfMonth` (`"sat"`) |
+| When | `days`: `["mon", "wed"]`, `"weekdays"`, `"weekends"` or `"every day"`. Or `date`; `everyDays` with `startingOn`; `monthlyOn` (1 to 31); `firstOfMonth` (`"sat"`). Or `"someday": true` for no date |
 | `time`, `ends` | Leave out for any time of day |
 | `quest` | `false` for things that just take up time, like a work shift |
 | `effort` | `easy`, `medium` or `hard`. Never write XP or coins |
@@ -86,6 +86,10 @@ Always include `items`, `goals` and `rewards`, even as `[]`. **A section you lea
 | `tag` | Lets a goal count this item |
 | `notes`, `steps`, `rounds` | A sentence, a checklist, or a counter above 1 |
 | `icon` | Same choices as goals |
+| `goal` | A goal's `id`, to put a one-off task on that goal's list |
+| `flag`, `priority` | `true`, and `low`, `medium` or `high` |
+| `remind` | Minutes before its `time` to send a reminder, like `15` |
+| `link` | A web address |
 
 **Goals** have one or more `steps`, in order. Start each goal's `id` with `goal.`, which also tells the coach to give the new user a tour. Give each step one way to finish:
 

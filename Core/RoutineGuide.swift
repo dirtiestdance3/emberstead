@@ -71,6 +71,11 @@ public enum RoutineGuide {
     | `health` | Let Apple Health check it off: `{ "run": 3 }` miles, `{ "strength": 30 }` minutes, or `{ "bedtime": "22:15" }` |
     | `from`, `until` | First and last day, like `"2027-02-01"` |
     | `skip` | Days to leave out: `["2027-04-10"]` |
+    | `goal` | The `id` of a goal, to put the item on that goal's list. It doesn't count toward the goal unless its `tag` does |
+    | `flag`, `priority` | `true` to flag it, and `low`, `medium` or `high` |
+    | `remind` | Minutes before its `time` to send a reminder, from 0 to 10080 (a week). Without a `time`, it counts back from 0900 |
+    | `place` | A reminder at a place, on iPhone: `{ "name": "Hardware store", "latitude": 41.25, "longitude": -96, "radius": 150, "when": "arriving" }`. `radius` is in meters, and `when` can also be `leaving` |
+    | `link` | A web address to open from the item |
 
     Use exactly one of these for when it happens:
 
@@ -81,6 +86,7 @@ public enum RoutineGuide {
     | `everyDays` with `startingOn` | `14` and `"2027-01-04"` for every other week, counted from that day |
     | `monthlyOn` | `1` for the first of each month. `31` means the last day |
     | `firstOfMonth` | `"sat"` for the first Saturday of each month |
+    | `someday` | `true` for something without a date. It waits on its list until it's done |
 
     ```json
     {
@@ -90,7 +96,10 @@ public enum RoutineGuide {
         { "title": "Pay rent", "area": "chores", "monthlyOn": 1, "effort": "medium" },
         { "title": "Spanish cards", "area": "study", "days": "every day", "rounds": 3, "minutes": 45, "keepsStreak": true, "tag": "spanish" },
         { "title": "Dentist", "area": "rest", "date": "2027-03-02", "time": "14:00" },
-        { "title": "Lights out", "area": "rest", "days": "weekdays", "time": "22:00", "tag": "bed", "health": { "bedtime": "22:15" } }
+        { "title": "Lights out", "area": "rest", "days": "weekdays", "time": "22:00", "tag": "bed", "health": { "bedtime": "22:15" } },
+        { "title": "Compare phrasebooks", "area": "study", "someday": true, "priority": "low", "link": "https://example.com" },
+        { "title": "Return the drill", "area": "chores", "date": "2027-03-06", "time": "10:00", "flag": true, "remind": 60,
+          "place": { "name": "Hardware store", "latitude": 41.25, "longitude": -96, "when": "arriving" } }
       ]
     }
     ```

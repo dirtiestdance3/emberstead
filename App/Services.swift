@@ -2,6 +2,7 @@ import SwiftUI
 import UserNotifications
 import WidgetKit
 #if os(iOS)
+import CoreLocation
 import HealthKit
 #endif
 
@@ -228,10 +229,24 @@ final class SyncFolder: @unchecked Sendable {
     func requestPermission() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
     }
-    func schedule(_ list: [Reminder]) {
+    /// The system keeps 64 at most, so places and the ones you set yourself go first.
+    func schedule(_ yours: [Reminder], _ coach: [Reminder], places: [(id: String, title: String, place: Place)]) {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
-        for r in list.prefix(60) {
+        var room = 60
+        #if os(iOS)
+        for p in places.prefix(15) {
+            let content = UNMutableNotificationContent()
+            content.title = p.title; content.body = p.place.words; content.sound = .default
+            let region = CLCircularRegion(center: CLLocationCoordinate2D(latitude: p.place.latitude, longitude: p.place.longitude), radius: p.place.radius, identifier: p.id)
+            region.notifyOnEntry = !p.place.leaving; region.notifyOnExit = p.place.leaving
+            center.add(UNNotificationRequest(identifier: p.id, content: content, trigger: UNLocationNotificationTrigger(region: region, repeats: false)))
+            room -= 1
+        }
+        #endif
+        // At least the next day or two of the coach's still fit.
+        let mine = Array(yours.prefix(room - 10))
+        for r in mine + coach.prefix(room - mine.count) {
             let content = UNMutableNotificationContent()
             content.title = r.title; content.body = r.body; content.sound = .default
             let c = (r.day + r.minute / 1440).ymd

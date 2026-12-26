@@ -3,23 +3,28 @@ import SwiftUI
 /// What a sheet is showing. Quests and their day travel together.
 struct OpenQuest: Identifiable { var block: Block; var day: Day; var id: String { "\(day.n)\(block.id)" } }
 
-/// The first page: today's tasks, with the bigger goals one tap to the side.
+/// The first page: today's tasks, with every list and the bigger goals one tap to the side.
 struct TasksView: View {
-    enum Span: String, CaseIterable { case today = "Today", medium = "Medium term", long = "Long term" }
+    enum Span: String, CaseIterable { case today = "Today", lists = "Lists", medium = "Medium term", long = "Long term" }
     @Environment(Game.self) private var game
     @Environment(Stage.self) private var stage
     @State private var span = Demo.argument("-view").flatMap { v in Span.allCases.first { $0.rawValue.lowercased().hasPrefix(v) } } ?? .today
     /// A goal opened from the list or from elsewhere in the app.
     @State private var goal = Demo.argument("-goal")
+    /// A list opened from Lists.
+    @State private var list: TaskFilter?
 
     var body: some View {
         Page(maxWidth: 680) {
             if let g = game.state.story.first(where: { $0.id == goal }) {
-                GoalPage(goal: g, back: span == .today ? "Back" : span.rawValue) { goal = nil }
+                GoalPage(goal: g, back: span == .today || list != nil ? "Back" : span.rawValue) { goal = nil }
+            } else if let list {
+                TaskListPage(filter: list, close: { self.list = nil }) { goal = $0 }
             } else {
                 PixelSegments(options: Span.allCases.map { ($0, $0.rawValue) }, selection: $span).spot(.spans)
                 switch span {
                 case .today: TodayList()
+                case .lists: ListsView { list = $0 }
                 case .medium, .long: GoalList(long: span == .long) { goal = $0 }
                 }
             }
@@ -29,10 +34,10 @@ struct TasksView: View {
         .onChange(of: stage.walk?.at) { follow() }
     }
     func follow() {
-        if let v = stage.walk?.stop.view { goal = nil; span = v == "goals" ? .medium : .today }
+        if let v = stage.walk?.stop.view { goal = nil; list = nil; span = v == "goals" ? .medium : .today }
         guard let g = game.goalToShow else { return }
         game.goalToShow = nil
-        if let s = game.state.story.first(where: { $0.id == g }) { span = GoalList.isLong(s) ? .long : .medium; goal = g }
+        if let s = game.state.story.first(where: { $0.id == g }) { list = nil; span = GoalList.isLong(s) ? .long : .medium; goal = g }
     }
 }
 
@@ -59,6 +64,13 @@ struct TodayList: View {
         }
         if game.state.gloom > 0 { CareRow { stats = true } }
         QuickAdd()
+        let late = game.engine.lateTasks()
+        if !late.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Late").pixel(16, bold: true, Theme.accent).accessibilityAddTraits(.isHeader)
+                ForEach(late) { t in TaskRow(task: t) { open = OpenQuest(block: t.block, day: t.day ?? game.today) } }
+            }
+        }
         VStack(spacing: 8) {
             DueSteps(day: game.today)
             ForEach(list) { q in QuestRow(quest: q, day: game.today) { open = OpenQuest(block: q.block, day: game.today) }.spot(.quests, if: q.id == first) }
@@ -126,6 +138,11 @@ struct QuickAdd: View {
     @Environment(Game.self) private var game
     /// The day to add to. Nil means today.
     var day: Day?
+    /// The goal whose list it goes on.
+    var goal: String?
+    /// On a list, something without a day stays undated instead of landing on today.
+    var undated = false
+    var flag = false
     @State private var text = ""
     @State private var detail: Draft?
     @FocusState private var typing: Bool
@@ -149,19 +166,44 @@ struct QuickAdd: View {
         .sheet(item: $detail, onDismiss: { text = "" }) { AddSheet(text: $0.text) }
     }
     var note: String? {
+        if let b = task { return b.repeats.words(game.today) + (b.start == nil ? "" : ", \(b.timeText)") }
         switch found {
-        case .quest(let b)?: placed(b).repeats.words(game.today) + (b.start == nil ? "" : ", \(b.timeText)")
-        case .goal(let g)?: "Sounds like a goal: \(g.measureText.prefix(1).lowercased() + g.measureText.dropFirst())"
-        case nil: nil
+        case .quest?: return nil
+        case .goal(let g)?: return "Sounds like a goal: \(g.measureText.prefix(1).lowercased() + g.measureText.dropFirst())"
+        case nil: return nil
         }
     }
-    /// Something without a day of its own goes on the day you're looking at.
-    func placed(_ b: Block) -> Block { var n = b; if let day, b.repeats == .once(game.today) { n.repeats = .once(day) }; return n }
-    func add() {
+    /// What would be added, if it's a task and not a goal.
+    var task: Block? {
         switch found {
-        case .quest(let b)?: game.add(quest: placed(b)); text = ""; typing = true
+        case .quest(let b)?: return placed(b)
+        // On a goal's list, "Finish the outline by Friday" is a task with a date, not another goal.
+        case .goal(let g)?:
+            guard goal != nil, g.measure == .once, let d = g.date else { return nil }
+            return placed(Block(id: "", title: g.title, start: g.time, end: g.time.map { $0 + 30 }, area: g.area, effort: g.effort, repeats: .once(d), icon: g.icon.rawValue))
+        case nil: return nil
+        }
+    }
+    /// Something without a day of its own goes on the day you're looking at, or stays undated on a list.
+    func placed(_ b: Block) -> Block {
+        var n = b
+        if b.repeats == .once(game.today) {
+            let said = text.lowercased()
+            if let day { n.repeats = .once(day) } else if undated, b.start == nil, !said.contains("today"), !said.contains("tonight") { n.repeats = .someday }
+        }
+        if flag { n.flagged = true }
+        if let goal {
+            n.goal = goal
+            // Nothing in the words says what it's about, so it takes after its goal.
+            if b.icon == Icon.star.rawValue, let t = game.state.story.first(where: { $0.id == goal })?.trail { n.area = t.area; n.icon = t.face.rawValue }
+        }
+        return n
+    }
+    func add() {
+        if let b = task { game.add(quest: b); text = ""; typing = true; return }
+        switch found {
         case .goal?: typing = false; detail = Draft(text: text)
-        case nil: break
+        default: break
         }
     }
 }

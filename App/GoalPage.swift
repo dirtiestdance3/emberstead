@@ -29,6 +29,10 @@ struct GoalPage: View {
         if let w = g.trail.woop?.tidy { WoopCard(woop: w) }
         else if g.horizon != .finished { Button("Plan for when it gets hard") { editing = g.trail }.buttonStyle(.pixelQuiet).accessibilityHint("Add an outcome, an obstacle and a plan") }
         map(g, current)
+        if g.horizon != .finished {
+            SectionTitle("Tasks")
+            TaskGroups(filter: .goal(g.id))
+        }
     }
 
     /// A place on the map. Goals with a single number get way-markers at each quarter.

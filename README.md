@@ -45,7 +45,7 @@ Steps that are due appear with the day's tasks. *Medium term* and *Long term* ho
 
 ## Finding your way
 
-- **Tasks** opens first. *Today* lists what's left, with a line to add more. *Medium term* and *Long term* hold your goals. Tap any of them for its trail, its numbers and its settings.
+- **Tasks** opens first. *Today* lists what's left, with a line to add more. *Lists* sorts everything by goal. *Medium term* and *Long term* hold your goals. Tap any of them for its trail, its numbers and its settings.
 - **Calendar** shows a week and the day you pick. Tap the month's name for the whole month.
 - **Cottage** is the game: energy, chores, the shop and the book. Tap your coach's picture for clothes, progress and settings.
 
@@ -56,6 +56,21 @@ Ticking a quest stamps the box, sends its coins to your numbers and shows how fa
 Reaching a goal plays its finale: the last stretch of the trail, a flag, fireworks and the story of how you got there. It leaves a statue by the cottage. Tap it to see that day again.
 
 A new homestead starts with five gentle habits, an empty board or a routine file.
+
+## Lists and reminders
+
+*Lists*, on the Tasks page, works like Apple's Reminders. *Scheduled*, *Flagged*, *All* and *Completed* fill themselves, and every goal under way has a list of its own, for the medium term and the long. The same list is at the bottom of the goal's page. What you add there without a date stays without one until it's done. Tasks a goal already counts show up on its list by themselves.
+
+Under *Edit*, a task can have:
+
+- **A list**, a **flag** and a **priority**
+- **A reminder**, from the moment it starts to a week before
+- **A place**, to be reminded when you arrive or leave (set on iPhone, up to 15 at a time)
+- **A link**, along with the notes, steps, times and repeats it always had
+
+Swipe a task left on a list to flag it, bring it to today or remove it. A one-time task you missed stays under *Late* for 30 days. Reminders you set yourself come even when the coach's *Key moments* are off.
+
+Finding a place by name uses Apple's map search. Your location is only used for that and for the reminder. The place itself is saved with your homestead and in the routine file.
 
 ## The cottage
 

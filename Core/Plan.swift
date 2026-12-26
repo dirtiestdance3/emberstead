@@ -25,10 +25,16 @@ public enum Plan {
     public static func edit(_ old: Block, to new: Block, journal: Journal, today: Day) -> [Entry.Kind] {
         let did = journal.progress(today, old.id).flatMap { $0.value > 0 ? $0 : nil }
         var next = new
-        if case .once = next.repeats { next.from = new.from.map { max($0, today) } }
+        if next.isUndated { next.from = nil }
+        else if case .once = next.repeats { next.from = new.from.map { max($0, today) } }
         else { next.from = max(new.from ?? today, today) }
-        var isOnce = false
-        if case .once = old.repeats { isOnce = true }
+        let isOnce = old.isSingle
+        if case .once(let d) = old.repeats, d < today, next.repeats != old.repeats {
+            // It was missed on its day, and that stays true. A new one takes over.
+            var past = old
+            past.ended = true; next.id = "\(old.root)@\(today.n)"
+            return [.block(past, deleted: false), .block(next, deleted: false)]
+        }
 
         if did != nil, !next.occurs(on: today) {
             // Done today, then moved to another day: today keeps it, the new version follows.
@@ -58,7 +64,13 @@ public enum Plan {
             past.until = min(old.until ?? today, today); past.ended = true
             return [.block(past, deleted: false)]
         }
-        if case .once(let d) = old.repeats { return d >= today ? [.block(old, deleted: true)] : [] }
+        if old.isUndated { return [.block(old, deleted: true)] }
+        if case .once(let d) = old.repeats {
+            if d >= today { return [.block(old, deleted: true)] }
+            // Its day keeps it. It just stops being shown as late.
+            past.ended = true
+            return [.block(past, deleted: false)]
+        }
         if let from = old.from, from >= today { return [.block(old, deleted: true)] }
         past.until = min(old.until ?? today - 1, today - 1)
         return [.block(past, deleted: false)]
@@ -67,7 +79,7 @@ public enum Plan {
     /// keeps the old one.
     public static func add(_ new: Block, journal: Journal, today: Day) -> Entry.Kind {
         var b = new
-        if case .once = b.repeats {} else { b.from = max(new.from ?? today, today) }
+        if !b.isSingle { b.from = max(new.from ?? today, today) }
         if blocks(journal).contains(where: { $0.root == new.root }) { b.id = "\(new.root)@\(today.n)" }
         return .block(b, deleted: false)
     }

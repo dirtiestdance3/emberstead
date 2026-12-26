@@ -9,6 +9,7 @@ say() { echo "$(date +%T) $*"; }
 # name | launch arguments
 pages=(
   "tasks|-demo 24 -demoTime 1105"
+  "lists|-demo 24 -demoTime 1105 -view lists"
   "medium|-demo 24 -demoTime 1105 -view medium"
   "long|-demo 24 -demoTime 1105 -view long"
   "goal|-demo 24 -demoTime 720 -goal tower"

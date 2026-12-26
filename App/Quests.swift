@@ -32,11 +32,11 @@ struct QuestRow: View {
             Button { if slide.isTap { open() } } label: {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(b.title).pixel(19, bold: true, quest.done ? Theme.soft : Theme.ink).strikethrough(quest.done, color: Theme.soft)
-                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        TaskTitle(block: b, done: quest.done)
                         if !meta.isEmpty { Text(meta).pixel(15, live ? Theme.accent : Theme.soft).multilineTextAlignment(.leading) }
                     }
                     Spacer(minLength: 0)
+                    if !quest.done { TaskMarks(block: b) }
                     if let g = game.goals(for: b, on: day).first { IconView(g.trail.face, size: 20).opacity(quest.done ? 0.4 : 0.9).accessibilityElement().accessibilityLabel("Toward \(g.trail.title)") }
                 }
                 .frame(minHeight: 44).contentShape(Rectangle())
@@ -92,7 +92,7 @@ struct QuestDetail: View {
                 IconView(block.face, size: 44).padding(8).background { PixelRect().fill(Theme.color(block.area).opacity(0.28)) }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(block.title).pixel(26, bold: true).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                    Text("\(day.long) · \(block.timeText)").pixel(16, Theme.soft)
+                    Text(block.isUndated ? "No date" : "\(day.long) · \(block.timeText)").pixel(16, Theme.soft)
                 }
                 Spacer(minLength: 0)
                 Button("Close") { dismiss() }.buttonStyle(.pixelQuiet).keyboardShortcut(.cancelAction)
@@ -115,6 +115,7 @@ struct QuestDetail: View {
                 }
                 .framed()
             }
+            extras
             if block.isQuest {
                 HStack(spacing: 14) {
                     Label { Text("+\(q.xp) XP").pixel(18, bold: true) } icon: { IconView(.star, size: 24) }
@@ -123,7 +124,10 @@ struct QuestDetail: View {
                     Spacer()
                     Text(block.effort.title).pixel(16, Theme.soft)
                 }
-                if day > game.today { Text("Unlocks on \(day.long).").pixel(17, Theme.soft) }
+                if early {
+                    Button("Quest complete") { game.finish(TaskItem(quest: q, day: block.isUndated ? nil : day, late: false)); dismiss() }.buttonStyle(PixelButton(fill: Color(hex: 0x4B8A3C), full: true))
+                }
+                else if day > game.today { Text("Unlocks on \(day.long).").pixel(17, Theme.soft) }
                 else if q.done {
                     Button("Mark as not done") { game.set(q, on: day, to: 0) }.buttonStyle(PixelButton(fill: Theme.inset, text: Theme.ink, full: true))
                 } else {
@@ -147,21 +151,42 @@ struct QuestDetail: View {
             SectionTitle("Change it")
             HStack {
                 Button("Edit") { editing = true }.buttonStyle(.pixelQuiet)
-                if day >= game.today && !quest.started { Button("Skip this day") { game.skip(block, on: day); dismiss() }.buttonStyle(.pixelQuiet) }
+                Button(block.flagged == true ? "Unflag" : "Flag") { game.flag(block); dismiss() }.buttonStyle(.pixelQuiet)
                 Button("Remove") { confirmDelete = true }.buttonStyle(.pixelQuiet)
             }
+            if day >= game.today && !quest.started && !block.isUndated { Button("Skip this day") { game.skip(block, on: day); dismiss() }.buttonStyle(.pixelQuiet) }
             Text("Edits apply from today on. What you've already done stays as it was.").pixel(15, Theme.soft)
         }
         .frame(minWidth: 340, idealWidth: 520, minHeight: 420, idealHeight: 640)
         .sheet(isPresented: $editing, onDismiss: { dismiss() }) { QuestEditor(original: block, day: day) }
-        .confirmationDialog("Remove \(block.title) from today on?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .confirmationDialog(block.isSingle ? "Remove \(block.title)?" : "Remove \(block.title) from today on?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Remove", role: .destructive) { game.remove(block); dismiss() }
         }
+    }
+    /// Something done once can be done before its day, or without one.
+    var early: Bool { block.isSingle && (block.isUndated || day > game.today) }
+    /// Its list, reminder, place and link. Nothing shows when there are none.
+    @ViewBuilder var extras: some View {
+        let list = block.goal.flatMap { id in game.state.story.first { $0.id == id } }
+        if list != nil || block.alert != nil || block.place != nil || block.url != nil || block.priority != nil {
+            VStack(alignment: .leading, spacing: 8) {
+                if let g = list { line(g.trail.face, "On the list for \(g.trail.title)") }
+                if let p = block.priority { line(.star, "\(p.title) priority") }
+                if let a = block.alert { line(.bell, "Reminder: \(Alert.words(a, timed: block.start != nil).lowercased())") }
+                if let p = block.place { line(.map, p.words) }
+                if let u = block.url { Link(destination: u) { HStack(spacing: 8) { IconView(.globe, size: 22); Text(u.host() ?? "Open link").pixel(17, bold: true, Theme.accent) } } }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .framed(Theme.inset)
+        }
+    }
+    func line(_ icon: Icon, _ text: String) -> some View {
+        HStack(spacing: 8) { IconView(icon, size: 22); Text(text).pixel(17).fixedSize(horizontal: false, vertical: true) }
     }
 }
 
 struct QuestEditor: View {
-    enum Frequency: String, CaseIterable, Identifiable { case weekly = "Weekly", once = "One time", other = "Keep as is"; var id: String { rawValue } }
+    enum Frequency: String, CaseIterable, Identifiable { case weekly = "Weekly", once = "One time", someday = "No date", other = "Keep as is"; var id: String { rawValue } }
     @Environment(Game.self) private var game
     @Environment(\.dismiss) private var dismiss
     var original: Block?
@@ -184,6 +209,7 @@ struct QuestEditor: View {
         switch x.repeats {
         case .weekly(let w): f = .weekly; ds = Set(w)
         case .once(let d): f = .once; when = d
+        case .someday: f = .someday
         default: break
         }
         _frequency = State(initialValue: f); _days = State(initialValue: ds); _date = State(initialValue: when.date(minute: 720))
@@ -220,8 +246,8 @@ struct QuestEditor: View {
                         }
                     }
                 } else if frequency == .once { DatePicker(selection: $date, displayedComponents: .date) { Text("Date").pixel(17) } }
-                Toggle(isOn: $timed) { Text("Set a time").pixel(17) }
-                if timed {
+                if frequency != .someday { Toggle(isOn: $timed) { Text("Set a time").pixel(17) } }
+                if timed, frequency != .someday {
                     DatePicker(selection: $start, displayedComponents: .hourAndMinute) { Text("Starts").pixel(17) }
                     DatePicker(selection: $end, displayedComponents: .hourAndMinute) { Text("Ends").pixel(17) }
                 }
@@ -232,9 +258,36 @@ struct QuestEditor: View {
                 field("Steps, one per line") { TextField("Optional", text: $steps, axis: .vertical).textFieldStyle(.plain).lineLimit(1...8) }
             }
             .framed()
+            VStack(alignment: .leading, spacing: 14) {
+                Text("List and reminders").pixel(18, bold: true)
+                pick("List", $b.goal, lists)
+                Toggle(isOn: Binding(get: { b.flagged == true }, set: { b.flagged = $0 ? true : nil })) { Text("Flag").pixel(17) }
+                pick("Priority", $b.priority, [(Priority?.none, "None")] + Priority.allCases.map { (Priority?.some($0), $0.title) })
+                if frequency != .someday { pick("Reminder", $b.alert, alerts) }
+                PlaceField(place: $b.place, repeating: frequency == .weekly || frequency == .other)
+                field("Link") { TextField("Optional", text: Binding(get: { b.link ?? "" }, set: { b.link = $0 })).textFieldStyle(.plain).autocorrectionDisabled() }
+            }
+            .framed()
             Button(original == nil ? "Add quest" : "Save changes", action: save).buttonStyle(PixelButton(full: true)).disabled(!valid)
         }
         .frame(minWidth: 340, idealWidth: 520, minHeight: 420, idealHeight: 720)
+    }
+    /// Goals under way, and the one it's on already.
+    var lists: [(String?, String)] {
+        let goals = game.state.story.filter { $0.horizon != .finished || $0.id == b.goal }
+        var out: [(String?, String)] = [(nil, "Everything else")]
+        out += goals.map { ($0.id, $0.trail.title) }
+        // Its goal is gone. Without this the menu would show nothing.
+        if let g = b.goal, !goals.contains(where: { $0.id == g }) { out.append((g, "A removed goal")) }
+        return out
+    }
+    var alerts: [(Int?, String)] {
+        // Minutes and hours only mean something next to a time.
+        var minutes = Alert.choices.filter { timed || $0 % 1440 == 0 }
+        if let a = b.alert, !minutes.contains(a) { minutes.append(a) }
+        var out: [(Int?, String)] = [(nil, "None")]
+        out += minutes.map { ($0, Alert.words($0, timed: timed)) }
+        return out
     }
     var isUnusual: Bool {
         switch original?.repeats { case .everyOtherWeek?, .firstOfMonth?, .interval?, .monthly?: true; default: false }
@@ -258,15 +311,20 @@ struct QuestEditor: View {
         switch frequency {
         case .weekly: n.repeats = .weekly(days.sorted())
         case .once: n.repeats = .once(Day(date))
+        case .someday: n.repeats = .someday
         case .other: break
         }
-        n.start = timed ? Game.minute(of: start) : nil
+        let hasTime = timed && frequency != .someday
+        if frequency == .someday { n.alert = nil }
+        n.link = b.link.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+        if let p = n.place, p.name.trimmingCharacters(in: .whitespaces).isEmpty { n.place?.name = "This spot" }
+        n.start = hasTime ? Game.minute(of: start) : nil
         if let s = n.start, s < game.profile.resetHour * 60 { n.start = s + 1440 }
-        n.end = timed ? { let e = Game.minute(of: end), s = n.start! % 1440; return n.start! + (e >= s ? e - s : e - s + 1440) }() : nil
+        n.end = hasTime ? { let e = Game.minute(of: end), s = n.start! % 1440; return n.start! + (e >= s ? e - s : e - s + 1440) }() : nil
         n.steps = steps.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         n.role = !counts || !n.isQuest ? nil : n.area == .training ? .training : n.area == .study ? .study : nil
         if original == nil, n.role != nil || n.area == .study {
-            n.minutes = timed ? max(15, (n.end ?? 0) - (n.start ?? 0)) : 30
+            n.minutes = hasTime ? max(15, (n.end ?? 0) - (n.start ?? 0)) : 30
         }
         if original == nil { n.from = frequency == .weekly ? game.today : nil; n.tag = n.area == .study ? "study" : "" }
         game.save(n, replacing: original); dismiss()

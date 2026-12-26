@@ -205,7 +205,7 @@ struct PixelSegments<T: Hashable>: View {
             ForEach(options, id: \.0) { value, name in
                 let on = value == selection
                 Button { selection = value } label: {
-                    Text(name).pixel(16, bold: on, on ? Theme.cream : Theme.ink)
+                    Text(name).pixel(16, bold: on, on ? Theme.cream : Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: 38)
                         .background { if on { PixelRect().fill(Theme.button) } }
                         .contentShape(Rectangle())
