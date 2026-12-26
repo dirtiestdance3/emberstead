@@ -42,6 +42,13 @@ struct GoalEditor: View {
             }
         }
         .framed()
+        VStack(alignment: .leading, spacing: 14) {
+            Text("For when it gets hard").pixel(18, bold: true)
+            EditorField("Outcome: how it will feel to get there") { TextField("Optional", text: woop(\.outcome), axis: .vertical).textFieldStyle(.plain).lineLimit(1...3) }
+            EditorField("Obstacle: if...") { TextField("Optional", text: woop(\.obstacle), axis: .vertical).textFieldStyle(.plain).lineLimit(1...3) }
+            EditorField("Plan: then I'll...") { TextField("Optional", text: woop(\.plan), axis: .vertical).textFieldStyle(.plain).lineLimit(1...3) }
+        }
+        .framed()
         VStack(alignment: .leading, spacing: 10) {
             TrailThumb(area: goal.area, theme: goal.theme, layout: goal.layout ?? .winding).frame(maxWidth: .infinity).frame(height: 150)
             TrailLook(area: goal.area, icon: Binding(get: { goal.face }, set: { goal.icon = $0.rawValue }), theme: $goal.theme, layout: Binding(get: { goal.layout ?? .winding }, set: { goal.layout = $0 }))
@@ -70,6 +77,9 @@ struct GoalEditor: View {
     func small(_ t: String, _ name: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Text(t).pixel(18, bold: true) }.buttonStyle(.pixelQuiet).accessibilityLabel(name)
     }
+    func woop(_ part: WritableKeyPath<Woop, String>) -> Binding<String> {
+        Binding(get: { (goal.woop ?? Woop())[keyPath: part] }, set: { new in var w = goal.woop ?? Woop(); w[keyPath: part] = new; goal.woop = w })
+    }
     func binding(_ id: String) -> Binding<Chapter> {
         Binding(get: { goal.chapters.first { $0.id == id } ?? Chapter(id: id, title: "", summary: "", date: nil, goal: .tap, boss: nil) },
                 set: { new in if let i = goal.chapters.firstIndex(where: { $0.id == id }) { goal.chapters[i] = new } })
@@ -94,7 +104,7 @@ struct GoalEditor: View {
 
     func save() {
         var g = goal, new: [Block] = [], tagging: [(Block, String)] = []
-        g.title = g.title.trimmingCharacters(in: .whitespaces); g.subtitle = g.subtitle.trimmingCharacters(in: .whitespaces)
+        g.title = g.title.trimmingCharacters(in: .whitespaces); g.subtitle = g.subtitle.trimmingCharacters(in: .whitespaces); g.woop = g.woop?.tidy
         let live = game.engine.blocks.filter { $0.isLive(game.today) }
         for i in g.chapters.indices {
             var c = g.chapters[i]

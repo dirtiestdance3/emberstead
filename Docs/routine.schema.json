@@ -335,6 +335,15 @@
           "subtitle": {
             "type": "string"
           },
+          "outcome": {
+            "type": "string"
+          },
+          "obstacle": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "string"
+          },
           "area": {
             "enum": [
               "training",

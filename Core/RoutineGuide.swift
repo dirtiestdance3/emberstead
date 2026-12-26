@@ -105,6 +105,7 @@ public enum RoutineGuide {
     | `icon` | Optional. Its picture, such as `jar`, `run` or `laptop` |
     | `theme` | Optional. The land its trail crosses: `meadow`, `blossom`, `autumn`, `snow`, `desert`, `beach`, `night` or `ember` |
     | `layout` | Optional. The shape of the path: `winding`, `switchback`, `staircase` or `straight` |
+    | `outcome`, `obstacle`, `plan` | Optional. How it will feel to get there, what's likely to get in the way, and what you'll do when it does |
     | `starts` | Optional. When you set out, for the calendar |
     | `steps` | In order. Each has a `title`, and can have a `summary`, a `date` and a `boss` |
     | `effort` | On a step: `easy`, `medium` or `hard`. A boss pays extra |
@@ -145,6 +146,7 @@ public enum RoutineGuide {
         },
         {
           "title": "Speak Spanish", "subtitle": "Ready for the fall trip", "area": "study", "starts": "2027-01-04",
+          "outcome": "I can chat with the waiter", "obstacle": "I'm too tired after work", "plan": "do five cards and stop there",
           "steps": [
             { "title": "First words", "summary": "Ten sessions.", "date": "2027-02-01", "finish": { "tags": ["spanish"], "times": 10 } },
             { "title": "Two weeks straight", "finish": { "tags": ["spanish"], "daysInARow": 14 } },

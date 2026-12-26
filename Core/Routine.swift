@@ -99,6 +99,17 @@ public struct Routine: Hashable, Sendable {
             if !b.skip.isEmpty { put("skip", .array(Set(b.skip).sorted().map(Routine.date))) }
             return .object(f)
         }
+        func goal(_ t: Trail) -> JSONText {
+            var f: [JSONText.Field] = [.init("id", .string(t.id)), .init("title", .string(t.title)), .init("subtitle", .string(t.subtitle)), .init("area", .string(Routine.areaNames[t.area]!))]
+            // Only what's written goes in the file.
+            func put(_ k: String, _ s: String?) { if let s, !s.isEmpty { f.append(.init(k, .string(s))) } }
+            put("icon", t.icon); put("theme", t.theme?.rawValue); put("layout", t.layout?.rawValue)
+            let w = t.woop?.tidy
+            put("outcome", w?.outcome); put("obstacle", w?.obstacle); put("plan", w?.plan)
+            if let d = t.starts { f.append(.init("starts", Routine.date(d))) }
+            f.append(.init("steps", .array(t.chapters.map(step))))
+            return .object(f)
+        }
         func step(_ c: Chapter) -> JSONText {
             var f: [JSONText.Field] = [.init("id", .string(c.id)), .init("title", .string(c.title)), .init("summary", .string(c.summary))]
             if let d = c.date { f.append(.init("date", Routine.date(d))) }
@@ -128,10 +139,7 @@ public struct Routine: Hashable, Sendable {
             .init("starts", starts.map(Routine.date) ?? .null),
             .init("settings", .object([.init("bonusAreas", strings(bonus.map { Routine.areaNames[$0]! })), .init("dayStartsAt", Routine.time(resetHour * 60)), .init("reminders", .bool(reminders))])),
             .init("items", .array(items.map(item))),
-            .init("goals", .array(goals.map { t in
-                .object([.init("id", .string(t.id)), .init("title", .string(t.title)), .init("subtitle", .string(t.subtitle)),
-                         .init("area", .string(Routine.areaNames[t.area]!))] + [("icon", t.icon), ("theme", t.theme?.rawValue), ("layout", t.layout?.rawValue)].compactMap { k, v in v.map { .init(k, .string($0)) } } + (t.starts.map { [.init("starts", Routine.date($0))] } ?? []) + [.init("steps", .array(t.chapters.map(step)))])
-            })),
+            .init("goals", .array(goals.map(goal))),
             .init("rewards", .array(rewards.map { .object([.init("id", .string($0.id)), .init("title", .string($0.title)), .init("size", .string($0.size.rawValue))]) })),
         ])
     }
@@ -350,9 +358,10 @@ public struct Routine: Hashable, Sendable {
             var steps = Set<String>()
             for (i, x) in goals.enumerated() {
                 let p = "goals[\(i)]", old = before("goals").first { $0.id == gids[i] }
-                guard let x = fields(x, p, "A goal", ["id", "title", "subtitle", "area", "icon", "theme", "layout", "starts", "steps"]) else { continue }
+                guard let x = fields(x, p, "A goal", ["id", "title", "subtitle", "area", "icon", "theme", "layout", "outcome", "obstacle", "plan", "starts", "steps"]) else { continue }
                 var t = Trail(id: gids[i], title: string(x, "title", p, need: true) ?? "", subtitle: string(x, "subtitle", p) ?? "", area: area(x, "area", p) ?? .play, chapters: [], starts: date(x["starts"], p + ".starts"))
                 t.icon = icon(x, p)
+                t.woop = Woop(outcome: string(x, "outcome", p) ?? "", obstacle: string(x, "obstacle", p) ?? "", plan: string(x, "plan", p) ?? "").tidy
                 if let s = string(x, "theme", p) { t.theme = TrailTheme(rawValue: s.lowercased()); if t.theme == nil { bad(p + ".theme", "\"\(s)\" isn't a theme. Use one of: \(TrailTheme.allCases.map(\.rawValue).joined(separator: ", ")).") } }
                 if let s = string(x, "layout", p) { t.layout = TrailLayout(rawValue: s.lowercased()); if t.layout == nil { bad(p + ".layout", "\"\(s)\" isn't a layout. Use one of: \(TrailLayout.allCases.map(\.rawValue).joined(separator: ", ")).") } }
                 let list = self.list(x, "steps", p) ?? []

@@ -13,10 +13,14 @@ Keep it friendly and short: about ten minutes. Ask one or two things at a time, 
    - *Achievable:* does the weekly effort fit their life? Work it out and say it: "$2,000 by June is about $80 a week."
    - *Relevant:* why does it matter? One line, in their words.
    - *Time-bound:* by when? "No date" is fine.
-3. **A normal week.** Wake and sleep times, work or school hours, meals, and anything fixed.
-4. **Habits and chores** they already do or want to start, with days and times.
-5. **Treats.** Two to four real rewards they'd enjoy.
-6. **A few settings.** Which areas matter most, and whether they want reminders.
+3. **Plan for the hard days.** For the goals that matter most, ask for three short lines (this is WOOP, with the goal as the wish). They're optional, so don't push:
+   - *Outcome:* how will it feel to get there?
+   - *Obstacle:* what in them is most likely to stop it? "I'm too tired after work."
+   - *Plan:* what will they do when that happens? One small, specific action: "put my shoes on and go for ten minutes."
+4. **A normal week.** Wake and sleep times, work or school hours, meals, and anything fixed.
+5. **Habits and chores** they already do or want to start, with days and times.
+6. **Treats.** Two to four real rewards they'd enjoy.
+7. **A few settings.** Which areas matter most, and whether they want reminders.
 
 Then show a short plain-language summary, not JSON, and ask what to change. Write the file once they're happy.
 
@@ -52,6 +56,7 @@ Always include `items`, `goals` and `rewards`, even as `[]`. **A section you lea
     },
     {
       "id": "goal.run", "title": "Run 100 miles", "subtitle": "Feel strong again", "area": "training", "icon": "run", "theme": "meadow", "layout": "switchback", "starts": "2027-01-04",
+      "outcome": "Stairs feel easy", "obstacle": "It's cold and dark out", "plan": "put my shoes on and go for ten minutes",
       "steps": [
         { "id": "goal.run.1", "title": "First ten runs", "date": "2027-01-31", "effort": "easy", "finish": { "tags": ["run"], "times": 10, "from": "2027-01-04" } },
         { "id": "goal.run.2", "title": "100 miles", "date": "2027-04-30", "effort": "hard", "finish": { "tags": ["run"], "miles": 100, "from": "2027-01-04" } }
@@ -95,6 +100,7 @@ Always include `items`, `goals` and `rewards`, even as `[]`. **A section you lea
 
 Big goals, like a degree or a career change, work best as three to six dated steps. Optional touches:
 - `boss` on a big final step: a `name`, a `taunt` and `art` (`giant`, `warden`, `tangle`, `beast`, `cloud`, `watcher`, `locksmith` or `keeper`)
+- `outcome`, `obstacle` and `plan` on the goal: one line each, for when it gets hard
 - `theme`: `meadow`, `blossom`, `autumn`, `snow`, `desert`, `beach`, `night` or `ember`
 - `layout`: `winding`, `switchback`, `staircase` or `straight`
 - `icon`: `star`, `heart`, `flame`, `trophy`, `training`, `run`, `bike`, `wave`, `mountain`, `study`, `pen`, `laptop`, `career`, `jar`, `cart`, `key`, `house`, `home`, `sprout`, `tree`, `paw`, `food`, `coffee`, `drop`, `tooth`, `pill`, `rest`, `sun`, `clock`, `social`, `gift`, `play`, `music`, `paint`, `camera`, `plane`, `car`, `globe`, `shield` or `map`

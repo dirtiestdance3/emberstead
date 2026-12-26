@@ -62,6 +62,21 @@ public struct Chapter: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
+/// What it'll feel like to get there, what's likely to get in the way, and what you'll do when it does.
+/// With the goal itself as the wish, that spells WOOP. Every part is optional.
+public struct Woop: Codable, Hashable, Sendable {
+    public var outcome: String
+    public var obstacle: String
+    public var plan: String
+    public init(outcome: String = "", obstacle: String = "", plan: String = "") { self.outcome = outcome; self.obstacle = obstacle; self.plan = plan }
+    /// Without stray spaces, or nil when nothing is written.
+    public var tidy: Woop? {
+        func t(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let w = Woop(outcome: t(outcome), obstacle: t(obstacle), plan: t(plan))
+        return w == Woop() ? nil : w
+    }
+}
+
 public struct Trail: Codable, Identifiable, Hashable, Sendable {
     public var id: String
     public var title: String
@@ -74,6 +89,8 @@ public struct Trail: Codable, Identifiable, Hashable, Sendable {
     public var icon: String?
     public var theme: TrailTheme?
     public var layout: TrailLayout?
+    /// The plan for when it gets hard. Nil in older saves and when nothing is written.
+    public var woop: Woop?
     public var face: Icon { icon.flatMap(Icon.init(rawValue:)) ?? Icon(area) }
 }
 

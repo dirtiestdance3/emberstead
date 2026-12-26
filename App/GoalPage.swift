@@ -26,6 +26,8 @@ struct GoalPage: View {
             }
         }
         ChapterCard(chapter: current).id(current.id)
+        if let w = g.trail.woop?.tidy { WoopCard(woop: w) }
+        else if g.horizon != .finished { Button("Plan for when it gets hard") { editing = g.trail }.buttonStyle(.pixelQuiet).accessibilityHint("Add an outcome, an obstacle and a plan") }
         map(g, current)
     }
 
@@ -83,6 +85,30 @@ struct GoalPage: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The outcome, and what to do when the obstacle turns up. Parts left empty don't show.
+struct WoopCard: View {
+    var woop: Woop
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("For when it gets hard").pixel(18, bold: true).accessibilityAddTraits(.isHeader)
+            part("If", woop.obstacle)
+            part("Then I'll", woop.plan)
+            part("Because then", woop.outcome)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .framed()
+    }
+    @ViewBuilder func part(_ name: String, _ text: String) -> some View {
+        if !text.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name).pixel(15, Theme.soft)
+                Text(text).pixel(18).fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 

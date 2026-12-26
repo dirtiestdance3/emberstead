@@ -17,6 +17,8 @@ public struct GoalDraft: Hashable, Sendable {
     }
     public var title = ""
     public var why = ""
+    /// The outcome, obstacle and plan. The goal itself is the wish.
+    public var woop = Woop()
     public var measure = Measure.once
     public var effort = Effort.medium
     public var date: Day?
@@ -47,6 +49,15 @@ public struct GoalDraft: Hashable, Sendable {
         return [("S", "Specific", t.isEmpty ? "What is it?" : t, !t.isEmpty), ("M", "Measurable", known ? measureText : "How will you know?", known),
                 ("A", "Achievable", "\(effort.title)" + (load(today: today).map { ", \($0)" } ?? ""), !needsQuest || !days.isEmpty),
                 ("R", "Relevant", why.isEmpty ? "Why it matters (optional)" : why, !why.isEmpty), ("T", "Time-bound", date.map { "\($0.short), \($0.year)" } ?? "No date", date != nil)]
+    }
+    /// W, O, O and P, each with what's there so far. Nothing here has to be filled in.
+    public var woopParts: [(letter: String, name: String, value: String, ready: Bool)] {
+        func part(_ letter: String, _ name: String, _ s: String, _ ask: String) -> (letter: String, name: String, value: String, ready: Bool) {
+            let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (letter, name, t.isEmpty ? ask : t, !t.isEmpty)
+        }
+        return [part("W", "Wish", title, "What is it?"), part("O", "Outcome", woop.outcome, "How will it feel to get there? (optional)"),
+                part("O", "Obstacle", woop.obstacle, "What could stop you? (optional)"), part("P", "Plan", woop.plan, "What will you do then? (optional)")]
     }
     public var measureText: String {
         switch measure {
@@ -119,7 +130,7 @@ public struct GoalDraft: Hashable, Sendable {
             if let t = time, b.minutes > 0 { b.end = t + b.minutes }
             quests = [b]
         }
-        return (Trail(id: id, title: name, subtitle: why, area: area, chapters: steps, starts: today, icon: icon.rawValue, theme: theme, layout: layout), quests)
+        return (Trail(id: id, title: name, subtitle: why, area: area, chapters: steps, starts: today, icon: icon.rawValue, theme: theme, layout: layout, woop: woop.tidy), quests)
     }
     private func sessions(_ perWeek: Int, _ today: Day) -> Double { Double(perWeek) * Double((date ?? usualDate(today)) - today) / 7 }
 }

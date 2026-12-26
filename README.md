@@ -27,7 +27,11 @@ Each device writes only its own file there and reads the others, so nothing gets
 
 ## Goals
 
-Tap **+ Goal** and say it in your own words: "Save $2,000 by June 30", "Journal every day for 30 days". Emberstead fills in the rest as a SMART goal (specific, measurable, achievable, relevant, time-bound), and any part can be changed with a tap. The *Add a task* line on the first page works the same way for tasks: "Gym mon wed fri at 5:30pm". A goal can be:
+Tap **+ Goal** and say it in your own words: "Save $2,000 by June 30", "Journal every day for 30 days". Emberstead fills in the rest as a SMART goal (specific, measurable, achievable, relevant, time-bound), and any part can be changed with a tap. The *Add a task* line on the first page works the same way for tasks: "Gym mon wed fri at 5:30pm".
+
+Under the SMART card is **WOOP**, for the days you don't feel like it. The *wish* is the goal itself. You add the *outcome* you want, the *obstacle* most likely to stop you and your *plan* for when it does. It's optional, it shows on the goal's page, and *Edit* changes it.
+
+A goal can be:
 
 - **One thing to finish**, like sending an application
 - **A number to reach**, like savings, weight or books, that you log as it changes
