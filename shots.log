@@ -1,0 +1,90 @@
+01:05:28 waiting for the simulator
+Monitoring boot status for iPhone 17 (2842ADE0-EA39-4B18-B79F-3874B9EB5ECE).
+Device already booted, nothing to do.
+
+01:05:28 installing
+01:06:02 tasks
+com.emberstead.local: 18234
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-tasks.png
+01:06:11 lists
+com.emberstead.local: 18839
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-lists.png
+01:06:28 medium
+com.emberstead.local: 19238
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-medium.png
+01:06:35 long
+com.emberstead.local: 19279
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-long.png
+01:06:42 goal
+com.emberstead.local: 19926
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-goal.png
+01:06:48 calendar
+com.emberstead.local: 19954
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-calendar.png
+01:06:55 month
+com.emberstead.local: 20374
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-month.png
+01:07:02 cottage
+com.emberstead.local: 20631
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-cottage.png
+01:07:10 patch
+com.emberstead.local: 20826
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-patch.png
+01:07:17 shop
+com.emberstead.local: 21565
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-shop.png
+01:07:24 book
+com.emberstead.local: 21750
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-book.png
+01:07:30 settings
+com.emberstead.local: 22175
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-settings.png
+01:07:36 practice
+com.emberstead.local: 22425
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-practice.png
+01:07:43 opening
+com.emberstead.local: 22497
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-opening.png
+01:07:54 neglected
+com.emberstead.local: 23118
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-neglected.png
+01:08:04 tour
+com.emberstead.local: 23156
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-tour.png
+01:08:13 welcome
+com.emberstead.local: 23737
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 2939F7EE-5B73-4C23-8CD1-BE55CF06E135 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/emberstead/emberstead/out/shots/iphone-welcome.png
