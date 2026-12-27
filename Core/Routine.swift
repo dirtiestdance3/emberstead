@@ -79,6 +79,7 @@ public struct Routine: Hashable, Sendable {
             case .interval(let k, let a): put("everyDays", n(k)); put("startingOn", Routine.date(a))
             case .monthly(let d): put("monthlyOn", n(d))
             case .firstOfMonth(let w): put("firstOfMonth", .string(Routine.dayNames[w - 1]))
+            case .someday: put("someday", .bool(true))
             }
             put("time", b.start.map(Routine.time)); put("ends", b.end.map(Routine.time))
             if b.isQuest { put("effort", .string(b.effort.rawValue)) }
@@ -86,7 +87,8 @@ public struct Routine: Hashable, Sendable {
             if !b.detail.isEmpty { put("notes", .string(b.detail)) }
             if !b.steps.isEmpty { put("steps", strings(b.steps)) }
             if b.target > 1 { put("rounds", n(b.target)) }
-            if b.minutes > 0 { put("minutes", n(b.minutes)) }
+            // Left out, these two are filled in for study when the file is read. So say when there are none.
+            if b.minutes > 0 || b.isQuest && (b.area == .study || b.role != nil) { put("minutes", n(b.minutes)) }
             if b.miles > 0 { put("miles", .number(b.miles)) }
             switch b.health {
             case .run(let m)?: put("health", .object([.init("run", .number(m))]))
@@ -94,9 +96,26 @@ public struct Routine: Hashable, Sendable {
             case .bedtime(let m)?: put("health", .object([.init("bedtime", Routine.time(m))]))
             case nil: break
             }
-            if !b.tag.isEmpty { put("tag", .string(b.tag)) }
+            if !b.tag.isEmpty || b.area == .study { put("tag", .string(b.tag)) }
+            if b.flagged == true { put("flag", .bool(true)) }
+            put("priority", b.priority.map { .string($0.rawValue) }); put("goal", b.goal.map { .string($0) }); put("remind", b.alert.map(n)); put("link", b.link.map { .string($0) })
+            if let p = b.place {
+                let g: [JSONText.Field] = [.init("name", .string(p.name)), .init("latitude", .number(p.latitude)), .init("longitude", .number(p.longitude)), .init("radius", .number(p.radius)), .init("when", .string(p.leaving ? "leaving" : "arriving"))]
+                put("place", .object(g))
+            }
             put("from", b.from.map(Routine.date)); put("until", b.until.map(Routine.date))
             if !b.skip.isEmpty { put("skip", .array(Set(b.skip).sorted().map(Routine.date))) }
+            return .object(f)
+        }
+        func goal(_ t: Trail) -> JSONText {
+            var f: [JSONText.Field] = [.init("id", .string(t.id)), .init("title", .string(t.title)), .init("subtitle", .string(t.subtitle)), .init("area", .string(Routine.areaNames[t.area]!))]
+            // Only what's written goes in the file.
+            func put(_ k: String, _ s: String?) { if let s, !s.isEmpty { f.append(.init(k, .string(s))) } }
+            put("icon", t.icon); put("theme", t.theme?.rawValue); put("layout", t.layout?.rawValue)
+            let w = t.woop?.tidy
+            put("outcome", w?.outcome); put("obstacle", w?.obstacle); put("plan", w?.plan)
+            if let d = t.starts { f.append(.init("starts", Routine.date(d))) }
+            f.append(.init("steps", .array(t.chapters.map(step))))
             return .object(f)
         }
         func step(_ c: Chapter) -> JSONText {
@@ -128,10 +147,7 @@ public struct Routine: Hashable, Sendable {
             .init("starts", starts.map(Routine.date) ?? .null),
             .init("settings", .object([.init("bonusAreas", strings(bonus.map { Routine.areaNames[$0]! })), .init("dayStartsAt", Routine.time(resetHour * 60)), .init("reminders", .bool(reminders))])),
             .init("items", .array(items.map(item))),
-            .init("goals", .array(goals.map { t in
-                .object([.init("id", .string(t.id)), .init("title", .string(t.title)), .init("subtitle", .string(t.subtitle)),
-                         .init("area", .string(Routine.areaNames[t.area]!))] + [("icon", t.icon), ("theme", t.theme?.rawValue), ("layout", t.layout?.rawValue)].compactMap { k, v in v.map { .init(k, .string($0)) } } + (t.starts.map { [.init("starts", Routine.date($0))] } ?? []) + [.init("steps", .array(t.chapters.map(step)))])
-            })),
+            .init("goals", .array(goals.map(goal))),
             .init("rewards", .array(rewards.map { .object([.init("id", .string($0.id)), .init("title", .string($0.title)), .init("size", .string($0.size.rawValue))]) })),
         ])
     }
@@ -350,9 +366,10 @@ public struct Routine: Hashable, Sendable {
             var steps = Set<String>()
             for (i, x) in goals.enumerated() {
                 let p = "goals[\(i)]", old = before("goals").first { $0.id == gids[i] }
-                guard let x = fields(x, p, "A goal", ["id", "title", "subtitle", "area", "icon", "theme", "layout", "starts", "steps"]) else { continue }
+                guard let x = fields(x, p, "A goal", ["id", "title", "subtitle", "area", "icon", "theme", "layout", "outcome", "obstacle", "plan", "starts", "steps"]) else { continue }
                 var t = Trail(id: gids[i], title: string(x, "title", p, need: true) ?? "", subtitle: string(x, "subtitle", p) ?? "", area: area(x, "area", p) ?? .play, chapters: [], starts: date(x["starts"], p + ".starts"))
                 t.icon = icon(x, p)
+                t.woop = Woop(outcome: string(x, "outcome", p) ?? "", obstacle: string(x, "obstacle", p) ?? "", plan: string(x, "plan", p) ?? "").tidy
                 if let s = string(x, "theme", p) { t.theme = TrailTheme(rawValue: s.lowercased()); if t.theme == nil { bad(p + ".theme", "\"\(s)\" isn't a theme. Use one of: \(TrailTheme.allCases.map(\.rawValue).joined(separator: ", ")).") } }
                 if let s = string(x, "layout", p) { t.layout = TrailLayout(rawValue: s.lowercased()); if t.layout == nil { bad(p + ".layout", "\"\(s)\" isn't a layout. Use one of: \(TrailLayout.allCases.map(\.rawValue).joined(separator: ", ")).") } }
                 let list = self.list(x, "steps", p) ?? []
@@ -382,9 +399,9 @@ public struct Routine: Hashable, Sendable {
         }
 
         mutating func repeats(_ x: JSONText, _ p: String) -> Repeat? {
-            let kinds = ["days", "date", "everyDays", "monthlyOn", "firstOfMonth"].filter { x[$0] != nil && x[$0] != .null }
+            let kinds = ["days", "date", "everyDays", "monthlyOn", "firstOfMonth", "someday"].filter { x[$0] != nil && x[$0] != .null }
             guard kinds.count == 1 else {
-                bad(kinds.isEmpty ? p : p + "." + kinds[1], kinds.isEmpty ? "This needs to say when it happens. Add \"days\", \"date\", \"everyDays\", \"monthlyOn\" or \"firstOfMonth\"."
+                bad(kinds.isEmpty ? p : p + "." + kinds[1], kinds.isEmpty ? "This needs to say when it happens. Add \"days\", \"date\", \"everyDays\", \"monthlyOn\", \"firstOfMonth\" or \"someday\"."
                                      : "Use only one of \(kinds.map { "\"\($0)\"" }.joined(separator: " and ")).")
                 return nil
             }
@@ -396,6 +413,9 @@ public struct Routine: Hashable, Sendable {
                 if x["startingOn"] == nil { bad(p, "\"everyDays\" also needs \"startingOn\" with a date to count from.") }
                 guard let n, let a = date(x["startingOn"], p + ".startingOn") else { return nil }
                 return n == 14 ? .everyOtherWeek(anchor: a) : .interval(days: n, anchor: a)
+            case "someday":
+                if bool(x, "someday", p) == true { return .someday }
+                bad(p + ".someday", "\"someday\" can only be true. For something with a date, use \"date\" instead."); return nil
             case "monthlyOn": return whole(x, "monthlyOn", p, 1...31).map { .monthly(date: $0) }
             case "firstOfMonth":
                 guard let s = string(x, "firstOfMonth", p) else { return nil }
@@ -425,8 +445,9 @@ public struct Routine: Hashable, Sendable {
         }
 
         mutating func item(_ j: JSONText, _ id: String, _ p: String) -> Block? {
-            guard let x = fields(j, p, "An item", ["id", "title", "area", "icon", "quest", "days", "date", "everyDays", "startingOn", "monthlyOn", "firstOfMonth",
-                                                  "time", "ends", "effort", "keepsStreak", "notes", "steps", "rounds", "minutes", "miles", "health", "tag", "from", "until", "skip"]) else { return nil }
+            guard let x = fields(j, p, "An item", ["id", "title", "area", "icon", "quest", "days", "date", "everyDays", "startingOn", "monthlyOn", "firstOfMonth", "someday",
+                                                  "time", "ends", "effort", "keepsStreak", "notes", "steps", "rounds", "minutes", "miles", "health", "tag", "from", "until", "skip",
+                                                  "flag", "priority", "goal", "remind", "place", "link"]) else { return nil }
             let title = string(x, "title", p, need: true), area = area(x, "area", p), rep = repeats(x, p)
             let quest = bool(x, "quest", p) ?? true
             let start = dayTime(x["time"], p + ".time")
@@ -457,8 +478,25 @@ public struct Routine: Hashable, Sendable {
             if minutes == nil, quest, role != nil || area == .study { minutes = start.flatMap { s in end.map { min(480, $0 - s) } } ?? 30 }
             let miles = number(x, "miles", p, 0...500) ?? 0, tag = string(x, "tag", p) ?? (area == .study ? "study" : ""), notes = string(x, "notes", p) ?? "", steps = strings(x, "steps", p) ?? []
             guard let title, let area, let rep else { return nil }
-            return Block(id: id, title: title, detail: notes, start: start, end: end, area: area, isQuest: quest, effort: effort, repeats: rep, from: from, until: until,
+            var b = Block(id: id, title: title, detail: notes, start: start, end: end, area: area, isQuest: quest, effort: effort, repeats: rep, from: from, until: until,
                          steps: steps, target: rounds, minutes: minutes ?? 0, miles: miles, role: role, health: health, tag: tag, skip: Set(skip).sorted(), icon: icon(x, p))
+            if bool(x, "flag", p) == true { b.flagged = true }
+            if let s = string(x, "priority", p) { b.priority = Priority(rawValue: s.lowercased()); if b.priority == nil { bad(p + ".priority", "\"\(s)\" isn't a priority. Use low, medium or high.") } }
+            b.goal = string(x, "goal", p).flatMap { $0.isEmpty ? nil : $0 }; b.link = string(x, "link", p).flatMap { $0.isEmpty ? nil : $0 }
+            b.alert = whole(x, "remind", p, 0...Double(Alert.longest)); b.place = place(x["place"], p + ".place")
+            return b
+        }
+
+        mutating func place(_ j: JSONText?, _ p: String) -> Place? {
+            guard let j, j != .null, let x = fields(j, p, "\"place\"", ["name", "latitude", "longitude", "radius", "when"]) else { return nil }
+            let name = string(x, "name", p, need: true), lat = number(x, "latitude", p, -90...90), lon = number(x, "longitude", p, -180...180)
+            let radius = number(x, "radius", p, 50...5000) ?? 150, when = string(x, "when", p)?.lowercased() ?? "arriving"
+            if !["arriving", "leaving"].contains(when) { bad(p + ".when", "\"when\" should be \"arriving\" or \"leaving\".") }
+            guard let name, let lat, let lon else {
+                if name != nil, x["latitude"] == nil || x["longitude"] == nil { bad(p, "A place needs a \"latitude\" and a \"longitude\".") }
+                return nil
+            }
+            return Place(name: name, latitude: lat, longitude: lon, radius: radius, leaving: when == "leaving")
         }
 
         mutating func step(_ j: JSONText, _ id: String, _ p: String, _ done: inout Set<String>, _ now: inout [String: Double]) -> Chapter? {

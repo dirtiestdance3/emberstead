@@ -87,6 +87,7 @@ final class Game {
         let k = Plan.add(b, journal: journal, today: today)
         quietly("Added: \(b.title), \(b.repeats.words(today).lowercased())", b.face, [k], undo: { if case .block(let made, _) = k { [.block(made, deleted: true)] } else { [] } }())
         Sounds.shared.play(.tick(1))
+        askForAlerts(b)
     }
 
     static func minute(of date: Date) -> Int {
@@ -210,7 +211,7 @@ final class Game {
     private func settle() async {
         guard !isDemo else { return }
         await exchange()
-        reminders.schedule(Reminders.plan(engine, minute: minute))
+        scheduleReminders()
         WidgetBridge.publish(engine, state, minute: minute)
     }
     private func exchange() async {
@@ -333,11 +334,14 @@ final class Game {
             let m = Moment(title: q.block.title, icon: q.block.face, xp: Int((Double(worth.xp) * part).rounded()), coins: Int((Double(worth.coins) * part).rounded()), from: from,
                            undo: [.progress(day: day, quest: q.block.id, value: q.value, earned: worth)])
             reward(m, [entry]) { s in day == s.today ? .climb(max(1, s.todaySummary.doneCount), of: s.todaySummary.quests.count) : .tick(4) }
-            let line = Coach.praise(q.block, minimum: minimum, streak: state.streak, seed: abs(q.block.id.hashValue % 97))
-            praise = (line, Date().addingTimeInterval(20)); self.line = line
-            cheering = true
-            Task { try? await Task.sleep(for: .seconds(3)); cheering = false }
+            cheer(q.block, minimum: minimum)
         }
+    }
+    private func cheer(_ b: Block, minimum: Bool = false) {
+        let line = Coach.praise(b, minimum: minimum, streak: state.streak, seed: abs(b.id.hashValue % 97))
+        praise = (line, Date().addingTimeInterval(20)); self.line = line
+        cheering = true
+        Task { try? await Task.sleep(for: .seconds(3)); cheering = false }
     }
     /// Tapping the box: counters go up one, everything else flips.
     func tap(_ q: QuestState, on day: Day, from: CGPoint? = nil) {
@@ -346,16 +350,68 @@ final class Game {
         else { set(q, on: day, to: 1, from: from) }
     }
     /// Ticks one line of a quest's checklist. The last one finishes the quest.
-    func tick(_ step: Int, of q: QuestState, on day: Day) {
-        var s = journal.ticks(day, q.block.id)
+    /// Returns whether that finished it.
+    @discardableResult func tick(_ step: Int, of q: QuestState, on day: Day) -> Bool {
+        let b = q.block, at = b.tickDay(day)
+        var s = journal.ticks(at, b.id)
         if s.contains(step) { s.remove(step) } else { s.insert(step) }
-        add(.ticks(day: day, quest: q.block.id, steps: s.sorted()), celebrate: false); feel(.light)
-        if s.count == q.block.steps.count, !q.done, q.block.isQuest, q.block.target == 1, day <= today { set(q, on: day, to: 1) }
+        add(.ticks(day: at, quest: b.id, steps: s.sorted()), celebrate: false); feel(.light)
+        guard s.count == b.steps.count, !q.done, b.isQuest, b.target == 1 else { return false }
+        // Something done once can be done before its day, or without one.
+        if b.isSingle, b.isUndated || day > today { finish(TaskItem(quest: q, day: b.isUndated ? nil : day, late: false)); return true }
+        if day <= today { set(q, on: day, to: 1); return true }
+        return false
     }
+    // MARK: Lists
+
+    /// Every open task, sorted into lists.
+    var board: TaskBoard { engine.board(state.story) }
+
+    /// Finishes a task from a list. A one-time task without a date, or with one still to come, is done today.
+    func finish(_ t: TaskItem, from: CGPoint? = nil) {
+        let b = t.block
+        if let d = t.day, d <= today || !b.isSingle { tap(t.quest, on: d, from: from); return }
+        let moved = Plan.doToday(b, journal: journal, today: today), worth = engine.worth(b)
+        let m = Moment(title: b.title, icon: b.face, xp: worth.xp, coins: worth.coins, from: from,
+                       undo: [.progress(day: today, quest: b.id, value: 0, earned: worth), .block(b, deleted: false)])
+        reward(m, moved.entries + [.progress(day: today, quest: b.id, value: 1, earned: worth)]) { s in .climb(max(1, s.todaySummary.doneCount), of: s.todaySummary.quests.count) }
+        cheer(b)
+    }
+    func flag(_ b: Block) {
+        var n = b; n.flagged = b.flagged == true ? nil : true
+        quietly(n.flagged == true ? "Flagged: \(b.title)" : "Unflagged: \(b.title)", .flag, [.block(n, deleted: false)], undo: [.block(b, deleted: false)])
+    }
+    /// Puts a one-time task on today's list.
+    func bringToToday(_ b: Block) {
+        var n = b; n.repeats = .once(today); n.from = nil; n.until = nil; n.skip = []
+        let k = Plan.edit(b, to: n, journal: journal, today: today)
+        quietly("Today: \(b.title)", b.face, k, undo: restore(b, k))
+    }
+    func discard(_ b: Block) {
+        let k = Plan.remove(b, journal: journal, today: today)
+        quietly("Removed: \(b.title)", b.face, k, undo: restore(b, k))
+    }
+    /// Puts a task back as it was, and takes away any new version of it.
+    private func restore(_ b: Block, _ kinds: [Entry.Kind]) -> [Entry.Kind] {
+        var out: [Entry.Kind] = []
+        for case .block(let made, _) in kinds where made.id != b.id { out.append(.block(made, deleted: true)) }
+        return out + [.block(b, deleted: false)]
+    }
+    /// Asks to send notifications the first time a task needs one.
+    private func askForAlerts(_ b: Block) {
+        guard !isDemo, b.alert != nil || b.place != nil else { return }
+        Task {
+            if await reminders.requestPermission() { scheduleReminders() }
+            else { notice = "Your reminder is saved, but notifications are off. You can allow them for Emberstead in system Settings." }
+        }
+    }
+    private func scheduleReminders() { reminders.schedule(Reminders.yours(engine, minute: minute), Reminders.plan(engine, minute: minute), places: Reminders.places(engine)) }
+
     func rest(_ day: Day, _ used: Bool) { add(.restToken(day: day, used: used)) }
 
     func save(_ new: Block, replacing old: Block?) {
         change(old.map { Plan.edit($0, to: new, journal: journal, today: today) } ?? [Plan.add(new, journal: journal, today: today)])
+        if new.alert != old?.alert || new.place != old?.place { askForAlerts(new) }
     }
     func remove(_ b: Block) { change(Plan.remove(b, journal: journal, today: today)) }
     func skip(_ b: Block, on day: Day) {
@@ -453,7 +509,7 @@ final class Game {
 
     func askForReminders() async {
         guard !isDemo else { return }
-        if await reminders.requestPermission() { reminders.schedule(Reminders.plan(engine, minute: minute)) }
+        if await reminders.requestPermission() { scheduleReminders() }
         else { update { $0.reminders = false }; notice = "Reminders are off. You can allow notifications for Emberstead in system Settings." }
     }
     var healthAvailable: Bool { health.isAvailable }

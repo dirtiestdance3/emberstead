@@ -105,7 +105,8 @@ struct RootView: View {
                         MomentView(moment: m).id(m.id).padding(.horizontal, 12).padding(high ? .top : .bottom, high ? 8 : 74)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: high ? .top : .bottom)
                             .transition(.move(edge: high ? .top : .bottom).combined(with: .opacity))
-                            .task { try? await Task.sleep(for: .seconds(4.5)); if !Task.isCancelled { game.clear(m.id) } }
+                            // Counted afresh for each one, or a second would stay up for good.
+                            .task(id: m.id) { try? await Task.sleep(for: .seconds(4.5)); if !Task.isCancelled { game.clear(m.id) } }
                     }
                 }
                 .animation(.snappy(duration: 0.3), value: game.moment?.id)

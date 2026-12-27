@@ -225,6 +225,66 @@
             "type": "string",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
           },
+          "someday": {
+            "const": true
+          },
+          "flag": {
+            "type": "boolean"
+          },
+          "priority": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "goal": {
+            "type": "string"
+          },
+          "remind": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10080
+          },
+          "place": {
+            "type": "object",
+            "required": [
+              "name",
+              "latitude",
+              "longitude"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "latitude": {
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90
+              },
+              "longitude": {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              },
+              "radius": {
+                "type": "number",
+                "minimum": 50,
+                "maximum": 5000
+              },
+              "when": {
+                "enum": [
+                  "arriving",
+                  "leaving"
+                ]
+              }
+            }
+          },
+          "link": {
+            "type": "string"
+          },
           "skip": {
             "type": "array",
             "items": {
@@ -303,6 +363,11 @@
             "required": [
               "firstOfMonth"
             ]
+          },
+          {
+            "required": [
+              "someday"
+            ]
           }
         ],
         "dependentRequired": {
@@ -333,6 +398,15 @@
             "type": "string"
           },
           "subtitle": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "obstacle": {
+            "type": "string"
+          },
+          "plan": {
             "type": "string"
           },
           "area": {

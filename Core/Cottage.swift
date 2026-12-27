@@ -218,7 +218,7 @@ public enum Tour {
             .init(spot: .quests, tab: "tasks", view: "today", title: "Today's tasks", text: "Tap the box when something's done. Tap its name for details, or swipe it left to skip or move it."),
             .init(spot: .add, tab: "tasks", view: "today", title: "Add anything", text: "Type it your way and press return, like \"gym mon wed fri at 5:30\". I'll work out the rest."),
             .init(spot: .stats, tab: "tasks", view: "today", title: "The fire and your coins", text: "Do a little each day and the fire stays lit. Tap here for your level, this week's bounties and rest days."),
-            .init(spot: .spans, tab: "tasks", view: "today", title: "The bigger things", text: "Goals for the coming months, and for the years, live here. Look in when you've time to plan."),
+            .init(spot: .spans, tab: "tasks", view: "today", title: "The bigger things", text: "Lists sorts your tasks by goal. The goals themselves, for the coming months and the years, are next to it."),
             .init(spot: .goals, tab: "tasks", view: "goals", title: "Your goals", text: "Every goal is a trail. Tap one to walk along it, log how far you've come, or change it."),
             .init(spot: .calendar, tab: "calendar", title: "Calendar", text: "Tap a day to see it and add to it. Tap the month's name to see the whole month."),
             .init(spot: .places, tab: "cottage", title: "The cottage", text: "It does well when you do. Skip too many days and the color drains away, but working on your goals always brings it back."),

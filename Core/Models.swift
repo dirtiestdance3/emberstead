@@ -72,6 +72,8 @@ public enum Repeat: Codable, Hashable, Sendable {
     case interval(days: Int, anchor: Day)
     /// The same date each month. 31 means the last day of shorter months.
     case monthly(date: Int)
+    /// No date. It waits on its list until it's done.
+    case someday
 
     public func matches(_ day: Day) -> Bool {
         switch self {
@@ -81,6 +83,7 @@ public enum Repeat: Codable, Hashable, Sendable {
         case .once(let d): return d == day
         case .interval(let days, let anchor): return (day - anchor) % max(1, days) == 0
         case .monthly(let date): return day.dayOfMonth == min(date, day.nextMonthStart - day.monthStart)
+        case .someday: return false
         }
     }
 
@@ -97,6 +100,7 @@ public enum Repeat: Codable, Hashable, Sendable {
         case .firstOfMonth(let w): return "The first \(Day.weekdayNames[w - 1]) of the month"
         case .interval(let n, _): return "Every \(n) days"
         case .monthly(let d): return d == 31 ? "The last day of the month" : "Monthly on day \(d)"
+        case .someday: return "No date"
         }
     }
 }
@@ -130,6 +134,15 @@ public struct Block: Codable, Hashable, Identifiable, Sendable {
     public var ended: Bool?
     /// A chosen icon. Without one, it follows the area.
     public var icon: String?
+    // What Reminders would offer. All of it is optional, so older saves still open.
+    public var flagged: Bool?
+    public var priority: Priority?
+    /// The goal whose list it's on. Without one, it goes with a goal that counts its tag, if any.
+    public var goal: String?
+    /// Minutes before its time to be reminded. Nil means no reminder.
+    public var alert: Int?
+    public var place: Place?
+    public var link: String?
     public var face: Icon { icon.flatMap(Icon.init(rawValue:)) ?? (["run", "longrun", "race"].contains(tag) ? .run : Icon(area)) }
 
     public init(id: String, title: String, detail: String = "", start: Int? = nil, end: Int? = nil,

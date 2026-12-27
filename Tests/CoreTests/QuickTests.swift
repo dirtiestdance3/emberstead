@@ -80,6 +80,26 @@ final class QuickTests: XCTestCase {
         XCTAssertEqual(Set(Shop.rewards(Journal()).map(\.cost)), Set(Treat.allCases.map(\.cost)))
     }
 
+    // MARK: WOOP
+
+    func testWoopIsOptionalAndCarriesIntoTheGoal() {
+        var g = goal("Run 100 miles by May 1")
+        XCTAssertEqual(g.woopParts.map(\.letter).joined(), "WOOP"); XCTAssertEqual(g.woopParts.map(\.ready), [true, false, false, false])
+        XCTAssertTrue(g.isReady); XCTAssertNil(g.build(id: "goal.t", today: t).goal.woop, "nothing written, nothing saved")
+        g.woop = Woop(outcome: "  ", obstacle: " It's cold out ", plan: "Go for ten minutes\n")
+        XCTAssertEqual(g.build(id: "goal.t", today: t).goal.woop, Woop(obstacle: "It's cold out", plan: "Go for ten minutes"))
+    }
+    func testWoopSurvivesTheRoutineFileAndOldSaves() throws {
+        var g = goal("Run 100 miles by May 1"); g.woop = Woop(outcome: "I feel strong", obstacle: "It's \"too\" cold", plan: "Go for ten minutes")
+        let b = g.build(id: "goal.t", today: t), k: [Entry.Kind] = b.quests.map { .block($0, deleted: false) } + [.trail(b.goal, deleted: false)], j = Routine.applying(k, to: Journal())
+        let r = Routine(j, today: t), back = try Routine(standard: Routine.read(r.file, today: t), today: t)
+        XCTAssertEqual(back.goals.first { $0.id == "goal.t" }?.woop, g.woop); XCTAssertTrue(Routine.changes(to: back, journal: j, today: t).entries.isEmpty)
+        // A goal saved before there was a WOOP has no such field, and still opens.
+        var plain = b.goal; plain.woop = nil
+        let old = try JSONEncoder().encode(plain)
+        XCTAssertFalse(String(decoding: old, as: UTF8.self).contains("woop")); XCTAssertEqual(try JSONDecoder().decode(Trail.self, from: old), plain)
+    }
+
     // MARK: A whole run
 
     /// Nine goals written as sentences, played day by day and edited along the way. Every

@@ -4,11 +4,13 @@ import SwiftUI
 /// part can then be changed with a tap.
 struct Composer: View {
     enum Made { case goal(GoalDraft), quest(Block) }
-    enum Part: String { case what, measure, effort, why, date, look }
+    enum Part: String { case what, measure, effort, why, date, look, outcome, obstacle, plan }
 
     @Environment(Game.self) private var game
     var goalsOnly = false
     var start = ""
+    /// Reads a task the way the list or day it's for would. Nil when the words aren't a task there.
+    var asTask: ((String) -> Block?)?
     /// Told when a goal or quest is being put together, and when it no longer is.
     var busy: ((Bool) -> Void)?
     var done: (Made) -> Void
@@ -42,12 +44,19 @@ struct Composer: View {
     // MARK: Reading
 
     func read() {
+        if !goalsOnly, !asGoal, let b = asTask?(text) { show(b); return }
         switch Quick.read(text, today: game.today) {
         case .goal(let g)?: merge(g)
         case .quest(let b)?:
-            if goalsOnly || asGoal { merge(draft(from: b)) } else { goal = nil; var n = b; if touched.contains(.effort), let q = quest { n.effort = q.effort }; if touched.contains(.look), let q = quest { n.icon = q.icon }; quest = n }
+            if goalsOnly || asGoal { merge(draft(from: b)) } else { show(b) }
         case nil: if !touched.isEmpty, goal != nil { return }; goal = nil; quest = nil
         }
+    }
+    func show(_ b: Block) {
+        var n = b
+        if touched.contains(.effort), let q = quest { n.effort = q.effort }
+        if touched.contains(.look), let q = quest { n.icon = q.icon }
+        goal = nil; quest = n
     }
     func merge(_ new: GoalDraft) {
         var g = new
@@ -57,6 +66,7 @@ struct Composer: View {
             if touched.contains(.effort) { g.effort = old.effort }
             if touched.contains(.why) { g.why = old.why }
             if touched.contains(.date) { g.date = old.date }
+            g.woop = old.woop // never read from the sentence, so always typed by hand
             if touched.contains(.look) { g.icon = old.icon; g.theme = old.theme; g.layout = old.layout; g.boss = old.boss }
         }
         quest = nil; goal = g
@@ -124,25 +134,49 @@ struct Composer: View {
         let parts = g.smart(today: game.today)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(parts.enumerated()), id: \.offset) { i, p in
-                let part = [Part.what, .measure, .effort, .why, .date][i]
-                Button { withAnimation { open = open == part ? nil : part } } label: {
-                    HStack(spacing: 10) {
-                        Text(p.letter).pixel(20, bold: true, p.ready ? Theme.cream : Theme.soft).frame(width: 32, height: 32).background { PixelRect(step: 2).fill(p.ready ? Theme.leaf : Theme.edge) }
-                        VStack(alignment: .leading, spacing: 0) { Text(p.name).pixel(14, Theme.soft); Text(p.value).pixel(17, bold: true).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
-                        Spacer(minLength: 0)
-                        Text(open == part ? "–" : "+").pixel(18, bold: true, Theme.accent)
-                    }
-                    .frame(minHeight: 46).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).accessibilityLabel("\(p.name): \(p.value)").accessibilityHint("Opens this part to change it")
-                if open == part { editor(part, g).padding(.leading, 42).padding(.bottom, 10) }
+                row(p, [Part.what, .measure, .effort, .why, .date][i], g)
                 if i < 4 { Rectangle().fill(Theme.edge.opacity(0.6)).frame(height: 1) }
             }
         }
         .framed()
+        woop(g)
         LookPicker(goal: g, open: open == .look) { withAnimation { open = open == .look ? nil : .look } } change: { f in change(.look, f) }
         Button("Set out") { done(.goal(g)) }.buttonStyle(PixelButton(full: true)).disabled(!g.isReady).keyboardShortcut(.defaultAction)
         if !g.isReady { Text(g.title.trimmingCharacters(in: .whitespaces).isEmpty ? "Give it a name under Specific." : g.needsQuest && g.days.isEmpty ? "Pick some days under Achievable." : "Finish the Measurable part.").pixel(16, Theme.accent) }
+    }
+
+    /// One letter with what's there so far. Tapping it opens that part.
+    @ViewBuilder func row(_ p: (letter: String, name: String, value: String, ready: Bool), _ part: Part, _ g: GoalDraft) -> some View {
+        Button { withAnimation { open = open == part ? nil : part } } label: {
+            HStack(spacing: 10) {
+                letter(p)
+                Text(open == part ? "–" : "+").pixel(18, bold: true, Theme.accent)
+            }
+            .frame(minHeight: 46).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel("\(p.name): \(p.value)").accessibilityHint("Opens this part to change it")
+        if open == part { editor(part, g).padding(.leading, 42).padding(.bottom, 10) }
+    }
+    @ViewBuilder func letter(_ p: (letter: String, name: String, value: String, ready: Bool)) -> some View {
+        Text(p.letter).pixel(20, bold: true, p.ready ? Theme.cream : Theme.soft).frame(width: 32, height: 32).background { PixelRect(step: 2).fill(p.ready ? Theme.leaf : Theme.edge) }
+        VStack(alignment: .leading, spacing: 0) { Text(p.name).pixel(14, Theme.soft); Text(p.value).pixel(17, bold: true).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
+        Spacer(minLength: 0)
+    }
+
+    // MARK: WOOP, for when it gets hard
+
+    /// The wish is the goal above, so only the other three open.
+    @ViewBuilder func woop(_ g: GoalDraft) -> some View {
+        let parts = g.woopParts
+        VStack(alignment: .leading, spacing: 0) {
+            Text("For when it gets hard").pixel(16, Theme.soft).padding(.bottom, 6)
+            HStack(spacing: 10) { letter(parts[0]) }.frame(minHeight: 46).accessibilityElement(children: .combine)
+            ForEach(1..<4, id: \.self) { i in
+                Rectangle().fill(Theme.edge.opacity(0.6)).frame(height: 1)
+                row(parts[i], [Part.outcome, .obstacle, .plan][i - 1], g)
+            }
+        }
+        .framed()
     }
 
     @ViewBuilder func editor(_ part: Part, _ g: GoalDraft) -> some View {
@@ -167,6 +201,9 @@ struct Composer: View {
                 }
                 DatePicker(selection: Binding(get: { (g.date ?? game.today + 30).date(minute: 720) }, set: { v in change(.date) { $0.date = Day(v) } }), displayedComponents: .date) { Text("Or pick a day").pixel(16) }
             }
+        case .outcome: EditorField("How it will feel to get there") { TextField("I'm ahead instead of scrambling", text: Binding(get: { g.woop.outcome }, set: { t in change(.outcome) { $0.woop.outcome = t } }), axis: .vertical).textFieldStyle(.plain).lineLimit(1...3) }
+        case .obstacle: EditorField("If...") { TextField("I'm too tired after work", text: Binding(get: { g.woop.obstacle }, set: { t in change(.obstacle) { $0.woop.obstacle = t } }), axis: .vertical).textFieldStyle(.plain).lineLimit(1...3) }
+        case .plan: EditorField("Then I'll...") { TextField("do just ten minutes", text: Binding(get: { g.woop.plan }, set: { t in change(.plan) { $0.woop.plan = t } }), axis: .vertical).textFieldStyle(.plain).lineLimit(1...3) }
         case .look: EmptyView()
         }
     }
@@ -386,6 +423,8 @@ struct AddSheet: View {
     var goalsOnly = false
     /// What was already typed, to carry on from.
     var text = ""
+    /// See `Composer.asTask`.
+    var asTask: ((String) -> Block?)?
     var body: some View {
         Page {
             HStack {
@@ -393,7 +432,7 @@ struct AddSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.buttonStyle(.pixelQuiet).keyboardShortcut(.cancelAction)
             }
-            Composer(goalsOnly: goalsOnly, start: text) { made in
+            Composer(goalsOnly: goalsOnly, start: text, asTask: asTask) { made in
                 switch made {
                 case .goal(let g): game.goalToShow = game.add(g)
                 case .quest(let q): game.add(quest: q)
